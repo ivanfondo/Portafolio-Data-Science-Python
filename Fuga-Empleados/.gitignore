@@ -1,0 +1,10 @@
+# Datos: no se versionan
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# Modelos entrenados
+models/*
+!models/.gitkeep
+
+.venv/

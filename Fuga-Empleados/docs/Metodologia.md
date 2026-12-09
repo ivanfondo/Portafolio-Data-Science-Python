@@ -1,0 +1,124 @@
+## Metodología CRISP-DM
+
+### 1. Comprensión del negocio
+#### 1.1 Determinar los objetivos de negocio
+
+**Contexto**
+
+Actualmente la empresa no tiene forma de detectar y anticiparse a la fuga de empleados y directivos. Este problema implica la posible pérdida de personas con gran talento y conocimiento de los procesos internos. Sustituirlas supone un coste de formación y aprendizaje para el candidato que ocupe el puesto, un periodo que ralentiza los proyectos ya en marcha.
+
+Ante este problema surge la oportunidad de crear un sistema que ayude al equipo de RRHH a detectar con antelación a los empleados más propensos a dejar la empresa. Con ese conocimiento, RRHH puede estudiar cada posible fuga y determinar si dejar que se vaya supone un coste adicional o si la persona tiene fácil reposición. Así, cuando se quiera evitar la salida, se puede desarrollar un paquete de medidas para intentar revertir la situación.
+
+**Objetivos de negocio**
+
+Tal como se indica, el objetivo empresarial consiste en reducir la rotación de aquellos empleados que compensa retener y los costes ocultos asociados a la rotación no deseada, como el ya mencionado aprendizaje del nuevo candidato y los costes de entrevistar y buscar a un sustituto.
+
+**Criterios de éxito del negocio**
+
+Desde el punto de vista empresarial, el éxito se alcanza si se logra reducir la tasa de rotación actual, del 18% al 14%, en un período de 12 meses, es decir, con la revisión anual. Para ello, se obtendrán las probabilidades de riesgo de fuga 3 meses antes de la revisión, lo que permite al equipo de RRHH estudiar al empleado para ver si merece la pena retenerlo. La reducción se buscará solo entre los perfiles que compensa retener.
+
+Actualmente, la tasa de rotación solo se puede medir a posteriori, tras la fuga del empleado. Además, para realizar el estudio, se establecerán unos costes de sustitución por tipo de puesto y experiencia del empleado, que ayudarán a RRHH a determinar si compensa evitar la rotación. Estos costes son estimaciones realizadas por el departamento de RRHH que sirven como referencia.
+ 
+#### 1.2 Evaluar la situación
+
+**Inventario de recursos**
+
+Para el desarrollo de este problema contamos con los datos cedidos de la empresa sobre sus empleados, en los que se recoge nivel de estudios, salarios, experiencia, cargo, fuga, etc. Esta información se encuentra disponible en un archivo CSV.
+
+El software disponible para el tratamiento y modelado es Python. Posteriormente se creará un cuadro de mando en Power BI para la gestión.
+
+Finalmente, la fuente de información más directa, después de los datos, será el canal de comunicación con RRHH, que son los promotores del proyecto y quienes darán el uso final.
+
+**Requisitos, supuestos y restricciones**
+
+Entre los requisitos está un modelo que devuelva las probabilidades de fuga, no simplemente un resultado de Sí/No. Con las probabilidades, RRHH puede priorizar unos empleados sobre otros. Además, el modelo debe proporcionar información sobre qué variables tienen más peso para determinar esta probabilidad, de modo que RRHH pueda plantear una solución a medida para ese empleado o grupo de empleados.
+
+Al establecer diferentes supuestos sobre los costes de cada grupo de empleados, será posible tener un baremo de control más tangible. Se asume además que el patrón histórico de fugas se mantendrá en el futuro, que los datos reflejan el comportamiento real de los empleados, que las variables estarán disponibles 3 meses antes de la revisión y que RRHH actuará sobre las predicciones del modelo.
+
+Finalmente, hay que tener en cuenta varias restricciones, como la normativa sobre protección de datos y no discriminación, por tanto, hay que asegurarse de que el modelo no lleve sesgos. Para ello se eliminará ese tipo de información de los datos y se comprobará además que el modelo no trate de forma desigual a ningún grupo, ya que otras variables pueden actuar como sustitutas de las eliminadas. A mayores, solo se cuenta con los datos del CSV, sin información externa, y al no haber una intervención real, el objetivo del 14% solo podrá estimarse, no comprobarse.
+
+**Riesgos y planes de contingencia**
+
+Dada la complejidad del problema, al tratar de anticiparse a las decisiones de cada individuo, el principal hándicap está en que la solución final sea capaz de calcular bien las probabilidades de fuga. Un mal ajuste o un comportamiento impredecible de un empleado puede provocar costes no esperados. Por un lado, un falso negativo, es decir, no detectar a una persona de alto valor que se va. Por otro, un falso positivo, es decir, obtener una mala detección y ofrecer, por ejemplo, una subida salarial a un empleado que, a pesar de lo que diga el modelo, no tenía en mente irse.
+
+Ante esta situación hay que hacer ajustes en el modelo, probando otras técnicas o variables y fijando el umbral de decisión en función del coste de cada tipo de error. Además, RRHH revisará cada caso antes de actuar, de modo que el modelo sirva de apoyo a la decisión y no la sustituya.
+
+Existen otros riesgos. El desequilibrio entre los empleados que se van (18%) y los que se quedan puede llevar al modelo a ignorar las fugas, por lo que se tendrá en cuenta en el modelado. El uso de variables que no estarían disponibles 3 meses antes de la revisión daría resultados poco realistas, por lo que se revisará su disponibilidad. Por último, con el tiempo el modelo puede perder vigencia, por lo que será necesario reentrenarlo periódicamente.
+
+**Terminología**
+
+*Términos de negocio*
+
+- **Fuga**: salida de un empleado de la empresa. Es el suceso que se quiere anticipar y en los datos aparece como una columna Sí/No.
+- **Rotación**: movimiento de salidas de empleados a lo largo de un periodo.
+- **Tasa de rotación**: porcentaje de empleados que se van en un periodo. Actualmente es del 18%.
+- **Coste de sustitución**: coste de reemplazar a un empleado, que incluye la búsqueda y las entrevistas, la formación y el tiempo de aprendizaje del nuevo candidato. Se estima por tipo de puesto y experiencia.
+- **Perfil que compensa retener**: empleado cuyo coste de sustitución justifica aplicar medidas para evitar su salida, frente a los de fácil reposición.
+- **Medidas de retención**: acciones que aplica RRHH para evitar la salida de un empleado, como una subida salarial.
+
+*Términos de minería de datos*
+
+- **Variable objetivo**: la variable que se quiere predecir. En este proyecto es la fuga (Sí/No).
+- **Probabilidad de fuga**: valor que el modelo asigna a cada empleado y que indica lo probable que es que se vaya. Permite a RRHH priorizar.
+- **Falso negativo**: caso en el que el modelo no detecta a un empleado que sí se va.
+- **Falso positivo**: caso en el que el modelo señala como posible fuga a un empleado que no pensaba irse.
+- **Umbral de decisión**: probabilidad a partir de la cual se considera que un empleado tiene riesgo alto y RRHH estudia su caso.
+- **Importancia de las variables**: medida de cuánto pesa cada variable en la predicción del modelo. Permite explicar por qué se señala a un empleado.
+- **Sesgo**: tendencia del modelo a tratar de forma desigual a grupos de empleados por características como la edad o el género.
+
+**Costes y beneficios**
+
+Los costes que se pueden encontrar son principalmente las medidas de retención que aplique RRHH, incluidas las que se apliquen por error a empleados que no pensaban irse, y el coste del propio proyecto y de su mantenimiento. Para no tener una medida fija se crearán rangos de actuación, lo que permite mayor flexibilidad.
+
+Entre los beneficios tenemos una métrica que es fugas evitadas de cada grupo × coste de sustitución. El beneficio neto resulta de restar a este valor el coste de las medidas de retención, y una medida solo compensa si cuesta menos que sustituir al empleado.
+
+#### 1.3 Determinar objetivos de minería de datos
+
+**Objetivos de minería de datos**
+
+El problema planteado es de clasificación binaria: para cada empleado hay que predecir si se va o se queda. Tal como se ha indicado, no se busca obtener un resultado de Sí/No, sino una probabilidad de fuga, que va de 0 a 100%. Esta probabilidad se calculará 3 meses antes de la revisión anual y servirá para ordenar a los empleados por riesgo.
+
+**Criterios de éxito técnicos**
+
+No se utilizará *Accuracy* como métrica, ya que solo el 18% de los empleados se va y un modelo que dijese que nadie se va acertaría el 82% de las veces sin detectar ninguna fuga.
+
+La primera métrica es el AUC de la curva ROC, que mide lo bien que el modelo separa a los empleados que se van de los que se quedan. De forma no técnica, es la probabilidad de que, al escoger al azar un empleado que se va y otro que se queda, el modelo asigne más riesgo al que se va. Un valor de 0,5 equivale al azar y un valor de 1 a una separación perfecta. Se fija como objetivo un AUC mínimo de 0,80.
+
+Otra métrica importante es el *Recall*, que indica qué proporción de los empleados que se van detecta el modelo. Es importante porque el objetivo es saber cuándo se va alguien, ya que no detectarlo (falso negativo) es lo más caro.
+
+Sin embargo, el Recall no puede mirarse solo, ya que se podría detectar a todos los que se van señalando a todos los empleados. Por eso se acompaña de la *Precisión*, que indica cuántos de los empleados señalados se iban a ir realmente. Una precisión baja supone aplicar medidas de retención a empleados que no pensaban irse (falsos positivos), con el coste que eso implica.
+
+Ambas métricas se mueven en sentido contrario según el umbral de decisión: cuanto más bajo se fija, más empleados se señalan, de modo que sube el Recall pero baja la Precisión. La curva *Precision-Recall* representa este intercambio para todos los umbrales posibles, y con ella se elegirá el umbral que alcance un Recall de al menos 80% con una precisión que RRHH pueda asumir. Como referencia, un modelo sin capacidad predictiva tendría una precisión igual a la tasa de fuga (18%), y el modelo debe superarla con claridad. De forma complementaria se utilizará el área bajo esta curva, más informativa que el AUC-ROC cuando las clases están desequilibradas.
+
+Todas las métricas se calcularán sobre datos que el modelo no ha visto durante el entrenamiento.
+
+#### 1.4 Elaborar plan de proyecto
+
+**Plan de proyecto**
+
+| Fase | Tareas concretas | Entregable |
+|---|---|---|
+| 2. Comprensión de los datos | Carga del CSV, descripción, exploración, calidad, comprobar las columnas de cargo y experiencia | Informe de exploración |
+| 3. Preparación de los datos | Limpieza, retirada de variables sensibles, nuevas variables, partición en entrenamiento, validación y test | Dataset final y registro de decisiones |
+| 4. Modelado | Modelo base, algoritmos candidatos, ajuste de hiperparámetros, calibración de probabilidades | Modelos comparados |
+| 5. Evaluación | Métricas frente a los criterios (AUC ≥ 0,80 y Recall ≥ 80%), curva Precision-Recall, escenarios de umbral, comprobación de sesgo, coste-beneficio | Modelo elegido y escenarios |
+| 6. Despliegue | Cuadro de mando en Power BI, informe final, revisión del proyecto | Dashboard e informe final |
+
+**Evaluación inicial de herramientas y técnicas**
+
+Para este proyecto, los algoritmos iniciales planteados son:
+- Regresión logística
+- Random Forest
+- XGBoost
+- LightGBM
+
+### 2. Comprensión de los datos
+#### 2.1 Recopilar datos iniciales
+#### 2.2 Describir los datos
+#### 2.3 Explorar los datos
+#### 2.4 Verificar la calidad de los datos
+
+### 3. Preparación de los datos
+### 4. Modelado
+### 5. Evaluación
+### 6. Despliegue
