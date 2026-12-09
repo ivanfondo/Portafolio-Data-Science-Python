@@ -114,9 +114,103 @@ Para este proyecto, los algoritmos iniciales planteados son:
 
 ### 2. Comprensión de los datos
 #### 2.1 Recopilar datos iniciales
+
+**Informe de recopilación**
+
+Los datos son extraídos de la base de datos de la empresa, mediante archivos CSV. Estos serán almacenados en un repositorio de GitHub para que todos aquellos involucrados en el proyecto tengan acceso a los mismos en todo momento.
+
+**Problemas encontrados y soluciones**
+
+Al tratarse de datos de carácter personal, todos aquellos que se involucren en el proyecto deben firmar un acuerdo de confidencialidad.
+
 #### 2.2 Describir los datos
+
+**Informe de descripción**
+
+Contamos con 29 columnas y 5000 filas. De esas 29 columnas una es la variable objetivo, que vamos apartar del análisis exploratorio para no ejercer influencia sobre el mismo.
+
+| Nombre Variable | Tipo Variable | Descripción |
+|---|---|---|
+|employee_id| INT | Identificador del empleado |
+|age| INT | Edad del empleado |
+|gender| STR | Género del empleado (Male, Female, Non-binary, Prefer not to say) |
+|marital_status| STR | Estado civil del empleado (Single, Married, Divorced) |
+|education_level| STR | Nivel de estudios del empleado (High School, Bachelors, Masters, PhD) |
+|department| STR | Departamento al que pertenece el empleado |
+|job_role| STR | Cargo que ocupa el empleado |
+|job_level| INT | Nivel jerárquico del puesto, de 1 a 5 |
+|monthly_income| INT | Salario mensual del empleado |
+|stock_option_level| INT | Nivel de opciones sobre acciones, de 0 a 3 |
+|salary_hike_pct| FLOAT | Porcentaje de la última subida salarial |
+|years_at_company| FLOAT | Años de antigüedad en la empresa |
+|total_working_years| FLOAT | Años totales de experiencia laboral |
+|years_since_promotion| FLOAT | Años transcurridos desde el último ascenso |
+|num_prior_companies| INT | Número de empresas en las que ha trabajado anteriormente |
+|work_mode| STR | Modalidad de trabajo (Onsite, Hybrid, Remote) |
+|commute_minutes| INT | Minutos de desplazamiento al lugar de trabajo |
+|overtime_hours_per_week| FLOAT | Horas extra semanales |
+|business_travel_days_per_year| INT | Días de viaje de trabajo al año |
+|training_hours| INT | Horas de formación recibidas |
+|manager_support_score| FLOAT | Valoración del apoyo del responsable, de 1 a 10 |
+|burnout_score| FLOAT | Nivel de agotamiento laboral, de 1 a 10 |
+|engagement_score| FLOAT | Nivel de compromiso con la empresa, de 1 a 10 |
+|work_life_balance_score| FLOAT | Valoración de la conciliación entre vida laboral y personal, de 1 a 10 |
+|performance_rating| INT | Calificación de desempeño, de 2 a 5 |
+|last_review_score| FLOAT | Puntuación de la última evaluación, de 2,8 a 10 |
+|uses_ai_tools_at_work| BOOL | Indica si el empleado utiliza herramientas de IA en su trabajo |
+|perceived_ai_job_risk| FLOAT | Riesgo percibido de que la IA ponga en peligro su puesto, de 1 a 10 |
+|attrition| STR | Variable objetivo: indica si el empleado se ha ido de la empresa (Yes/No) |
+
+
+**Tipo de variables**
+
+- String: 7 (6 predictoras y la variable objetivo)
+- Int: 10
+- Float: 11
+- Booleana: 1
+
+**Adecuación**
+
+El volumen de datos para el desarrollo del proyecto es más que suficiente, con 5000 empleados hay margen de actuación.
+
 #### 2.3 Explorar los datos
+
+**Informe de exploración**
+El análisis exploratorio se guía por 4 preguntas. La variable objetivo, `Attrition`, se mantiene al margen del análisis, que representa el 18%.
+
+- **¿Cómo se distribuyen las variables categóricas y numéricas?**
+
+La variable `age` es simétrica, tanto media como mediana son prácticamente idénticas. Por otro lado, `monthly income`, `overtime hours per week` y `business travel days per year` tienen la media por encima de la mediana, es decir, cola larga hacia la derecha (asimetría positiva). Para corregir la distribución de salarios se aplica un logaritmo y se pasa de una asimetría de 0,83 a -0,14.
+
+![Distribución del salario mensual y de su logaritmo](../reports/figures/salario_log.png)
+
+- **¿Cómo se comportan los salarios por edad y profesión?**
+
+Los salarios suben con la edad, pero el principal factor que hace subir los salarios es el aumento de `job level`. Dentro de un mismo nivel, el salario apenas se ve influido por el aumento de la edad. La excepción es el nivel 5 en el tramo de 21 a 30 años, con un salario mediano superior al de sus compañeros de más edad, un caso atípico que merece revisión en la fase de preparación.
+
+![Salario mediano por tramo de edad y nivel de puesto](../reports/figures/salario_edad_nivel.png)
+
+Tanto ingeniería como I+D son los departamentos mejor pagados, siendo el puesto de manager el que lidera el ranking si se observa por rol.
+
+- **¿Cómo se distribuyen los empleados que usan IA?**
+
+Alrededor del 57% de la plantilla usa IA para realizar el trabajo. La principal diferencia se aprecia si se desglosa este dato por departamento, en donde los mejores pagados, ingeniería e I+D, son los principales consumidores de IA. Por nivel, edad, estudios o modalidad de trabajo el uso es prácticamente plano.
+
+- **¿Qué correlaciones hay entre las variables?**
+
+Pares fuertes: monthly_income–job_level (0,79), total_working_years–years_at_company (0,78), years_at_company–job_level (0,71) y total_working_years–age (0,69).
+
+Hay también pares psicosociales, como engagement_score–manager_support_score (0,62) y work_life_balance_score–overtime_hours_per_week (-0,57).
+
+La multicolinealidad entre antigüedad, experiencia, edad, nivel y salario afecta sobre todo a la regresión logística y se tendrá en cuenta en la selección de variables de la fase 3.
+
+![Correlación de Spearman entre variables numéricas](../reports/figures/correlaciones.png)
+
 #### 2.4 Verificar la calidad de los datos
+
+**Informe de calidad**
+
+El dataset no cuenta con valores duplicados ni con valores nulos. La variable objetivo está desbalanceada, esto será un factor a tener en cuenta a la hora de modelar. 
 
 ### 3. Preparación de los datos
 ### 4. Modelado
