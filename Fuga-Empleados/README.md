@@ -21,14 +21,15 @@ Fuga-Empleados/
 ├── app/                  # Aplicación / cuadro de mando (pendiente)
 ├── data/
 │   ├── raw/              # Datos originales sin modificar (CSV)
-│   └── processed/        # Datos tras la preparación (pendiente)
+│   └── processed/        # Conjuntos train/test tras la preparación
 ├── docs/
 │   └── Metodologia.md    # Desarrollo de la metodología CRISP-DM
 ├── models/               # Modelos entrenados (pendiente)
 ├── notebooks/
-│   └── 02_compresion_datos.ipynb   # Fase 2: comprensión de los datos
+│   ├── 02_compresion_datos.ipynb   # Fase 2: comprensión de los datos
+│   └── 03_preparacion_datos.ipynb  # Fase 3: preparación de los datos
 ├── reports/
-│   └── figures/          # Gráficos para los informes (pendiente)
+│   └── figures/          # Gráficos para los informes
 ├── src/                  # Código reutilizable en Python (pendiente)
 ├── requirements.txt      # Dependencias del proyecto
 └── README.md
@@ -39,8 +40,8 @@ Fuga-Empleados/
 | Fase CRISP-DM | Estado | Dónde |
 |---|---|---|
 | 1. Comprensión del negocio | Completada | [`docs/Metodologia.md`](docs/Metodologia.md) |
-| 2. Comprensión de los datos | En curso | [`notebooks/02_compresion_datos.ipynb`](notebooks/02_compresion_datos.ipynb) |
-| 3. Preparación de los datos | Pendiente | `data/processed/`, `src/` |
+| 2. Comprensión de los datos | Completada | [`notebooks/02_compresion_datos.ipynb`](notebooks/02_compresion_datos.ipynb) |
+| 3. Preparación de los datos | Completada | [`notebooks/03_preparacion_datos.ipynb`](notebooks/03_preparacion_datos.ipynb), `data/processed/` |
 | 4. Modelado | Pendiente | `notebooks/`, `models/` |
 | 5. Evaluación | Pendiente | `reports/` |
 | 6. Despliegue | Pendiente | `app/` y cuadro de mando en Power BI |

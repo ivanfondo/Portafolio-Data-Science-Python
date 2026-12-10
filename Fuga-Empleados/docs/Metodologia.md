@@ -15,7 +15,7 @@ Tal como se indica, el objetivo empresarial consiste en reducir la rotación de 
 
 **Criterios de éxito del negocio**
 
-Desde el punto de vista empresarial, el éxito se alcanza si se logra reducir la tasa de rotación actual, del 18% al 14%, en un período de 12 meses, es decir, con la revisión anual. Para ello, se obtendrán las probabilidades de riesgo de fuga 3 meses antes de la revisión, lo que permite al equipo de RRHH estudiar al empleado para ver si merece la pena retenerlo. La reducción se buscará solo entre los perfiles que compensa retener.
+Desde el punto de vista empresarial, el éxito se alcanza si se logra reducir la tasa de rotación actual, del 18% al 14%, en un periodo de 12 meses, es decir, con la revisión anual. Para ello, se obtendrán las probabilidades de riesgo de fuga 3 meses antes de la revisión, lo que permite al equipo de RRHH estudiar al empleado para ver si merece la pena retenerlo. La reducción se buscará solo entre los perfiles que compensa retener.
 
 Actualmente, la tasa de rotación solo se puede medir a posteriori, tras la fuga del empleado. Además, para realizar el estudio, se establecerán unos costes de sustitución por tipo de puesto y experiencia del empleado, que ayudarán a RRHH a determinar si compensa evitar la rotación. Estos costes son estimaciones realizadas por el departamento de RRHH que sirven como referencia.
  
@@ -35,7 +35,7 @@ Entre los requisitos está un modelo que devuelva las probabilidades de fuga, no
 
 Al establecer diferentes supuestos sobre los costes de cada grupo de empleados, será posible tener un baremo de control más tangible. Se asume además que el patrón histórico de fugas se mantendrá en el futuro, que los datos reflejan el comportamiento real de los empleados, que las variables estarán disponibles 3 meses antes de la revisión y que RRHH actuará sobre las predicciones del modelo.
 
-Finalmente, hay que tener en cuenta varias restricciones, como la normativa sobre protección de datos y no discriminación, por tanto, hay que asegurarse de que el modelo no lleve sesgos. Para ello se eliminará ese tipo de información de los datos y se comprobará además que el modelo no trate de forma desigual a ningún grupo, ya que otras variables pueden actuar como sustitutas de las eliminadas. A mayores, solo se cuenta con los datos del CSV, sin información externa, y al no haber una intervención real, el objetivo del 14% solo podrá estimarse, no comprobarse.
+Finalmente, hay que tener en cuenta varias restricciones, como la normativa sobre protección de datos y no discriminación, por lo que hay que asegurarse de que el modelo no lleve sesgos. Para ello se comprobará que el modelo no trate de forma desigual a ningún grupo, ya que otras variables pueden actuar como sustitutas de las sensibles, y se corregirá según el sesgo que se detecte. Por otra parte, solo se cuenta con los datos del CSV, sin información externa, y al no haber una intervención real, el objetivo del 14% solo podrá estimarse, no comprobarse.
 
 **Riesgos y planes de contingencia**
 
@@ -99,7 +99,7 @@ Todas las métricas se calcularán sobre datos que el modelo no ha visto durante
 | Fase | Tareas concretas | Entregable |
 |---|---|---|
 | 2. Comprensión de los datos | Carga del CSV, descripción, exploración, calidad, comprobar las columnas de cargo y experiencia | Informe de exploración |
-| 3. Preparación de los datos | Limpieza, retirada de variables sensibles, nuevas variables, partición en entrenamiento, validación y test | Dataset final y registro de decisiones |
+| 3. Preparación de los datos | Limpieza, nuevas variables, codificación, partición en entrenamiento y test | Dataset final y registro de decisiones |
 | 4. Modelado | Modelo base, algoritmos candidatos, ajuste de hiperparámetros, calibración de probabilidades | Modelos comparados |
 | 5. Evaluación | Métricas frente a los criterios (AUC ≥ 0,80 y Recall ≥ 80%), curva Precision-Recall, escenarios de umbral, comprobación de sesgo, coste-beneficio | Modelo elegido y escenarios |
 | 6. Despliegue | Cuadro de mando en Power BI, informe final, revisión del proyecto | Dashboard e informe final |
@@ -127,7 +127,7 @@ Al tratarse de datos de carácter personal, todos aquellos que se involucren en 
 
 **Informe de descripción**
 
-Contamos con 29 columnas y 5000 filas. De esas 29 columnas una es la variable objetivo, que vamos apartar del análisis exploratorio para no ejercer influencia sobre el mismo.
+Contamos con 29 columnas y 5000 filas. De esas 29 columnas una es la variable objetivo, que vamos a apartar del análisis exploratorio para no ejercer influencia sobre el mismo.
 
 | Nombre Variable | Tipo Variable | Descripción |
 |---|---|---|
@@ -176,17 +176,18 @@ El volumen de datos para el desarrollo del proyecto es más que suficiente, con 
 #### 2.3 Explorar los datos
 
 **Informe de exploración**
-El análisis exploratorio se guía por 4 preguntas. La variable objetivo, `Attrition`, se mantiene al margen del análisis, que representa el 18%.
+
+El análisis exploratorio se guía por 4 preguntas. La variable objetivo, `attrition`, que representa el 18%, se mantiene al margen del análisis.
 
 - **¿Cómo se distribuyen las variables categóricas y numéricas?**
 
-La variable `age` es simétrica, tanto media como mediana son prácticamente idénticas. Por otro lado, `monthly income`, `overtime hours per week` y `business travel days per year` tienen la media por encima de la mediana, es decir, cola larga hacia la derecha (asimetría positiva). Para corregir la distribución de salarios se aplica un logaritmo y se pasa de una asimetría de 0,83 a -0,14.
+La variable `age` es simétrica, tanto media como mediana son prácticamente idénticas. Por otro lado, `monthly_income`, `overtime_hours_per_week` y `business_travel_days_per_year` tienen la media por encima de la mediana, es decir, cola larga hacia la derecha (asimetría positiva). Para corregir la distribución de salarios se aplica un logaritmo y se pasa de una asimetría de 0,83 a -0,14.
 
 ![Distribución del salario mensual y de su logaritmo](../reports/figures/salario_log.png)
 
 - **¿Cómo se comportan los salarios por edad y profesión?**
 
-Los salarios suben con la edad, pero el principal factor que hace subir los salarios es el aumento de `job level`. Dentro de un mismo nivel, el salario apenas se ve influido por el aumento de la edad. La excepción es el nivel 5 en el tramo de 21 a 30 años, con un salario mediano superior al de sus compañeros de más edad, un caso atípico que merece revisión en la fase de preparación.
+Los salarios suben con la edad, pero el principal factor que hace subir los salarios es el aumento de `job_level`. Dentro de un mismo nivel, el salario apenas se ve influido por el aumento de la edad. La excepción es el nivel 5 en el tramo de 21 a 30 años, con un salario mediano superior al de sus compañeros de más edad, un caso atípico.
 
 ![Salario mediano por tramo de edad y nivel de puesto](../reports/figures/salario_edad_nivel.png)
 
@@ -202,7 +203,7 @@ Pares fuertes: monthly_income–job_level (0,79), total_working_years–years_at
 
 Hay también pares psicosociales, como engagement_score–manager_support_score (0,62) y work_life_balance_score–overtime_hours_per_week (-0,57).
 
-La multicolinealidad entre antigüedad, experiencia, edad, nivel y salario afecta sobre todo a la regresión logística y se tendrá en cuenta en la selección de variables de la fase 3.
+La multicolinealidad entre antigüedad, experiencia, edad, nivel y salario afecta sobre todo a la regresión logística y se tendrá en cuenta en la fase 4, cuando se trabaje directamente el modelado.
 
 ![Correlación de Spearman entre variables numéricas](../reports/figures/correlaciones.png)
 
@@ -210,9 +211,49 @@ La multicolinealidad entre antigüedad, experiencia, edad, nivel y salario afect
 
 **Informe de calidad**
 
-El dataset no cuenta con valores duplicados ni con valores nulos. La variable objetivo está desbalanceada, esto será un factor a tener en cuenta a la hora de modelar. 
+El dataset no cuenta con valores duplicados ni con valores nulos. La variable objetivo está desequilibrada, esto será un factor a tener en cuenta a la hora de modelar.
 
 ### 3. Preparación de los datos
+#### 3.1 Seleccionar datos
+
+**Justificación de inclusión y exclusión**
+
+En esta fase solo se ha eliminado del dataset la variable `job_role`. El principal motivo es la redundancia de información que proporciona la variable `department`. Una es la extensión de la otra, por tanto, se opta por conservar el departamento y descartar el puesto desempeñado.
+
+#### 3.2 Limpiar datos
+
+**Informe de limpieza**
+
+Como ya se ha mencionado en la fase 2, el dataset no contiene duplicados ni valores nulos, por tanto no es necesario hacer una tarea de limpieza.
+
+#### 3.3 Construir nuevos datos
+
+**Atributos derivados**
+
+Se han creado dos variables nuevas a partir de las ya existentes. La primera es `log_income`, que consiste en aplicar el logaritmo a los salarios para corregir el sesgo presente. La segunda es `age_bin`, en donde se crean contenedores de edad para agrupar a los empleados en cuatro tramos: 21-30, 31-40, 41-50 y 51 o más.
+
+Las variables originales se mantienen para utilizarlas directamente en modelos de árboles. En la fase 4 se seleccionan las variables adaptadas a cada algoritmo.
+
+#### 3.4 Integrar datos
+
+En este apartado no se ha realizado nada.
+
+#### 3.5 Formatear los datos
+
+**Cambios sintácticos**
+
+Los cambios aplicados han sido la codificación de algunas variables:
+- `attrition`: se mapea para dar formato binario (0/1).
+- `uses_ai_tools_at_work`: se modifica el formato de booleano a binario (0/1).
+- `education_level`: se aplica un mapeo ordinal de menor a mayor nivel de estudios.
+- `age_bin`: se aplica un mapeo ordinal a los contenedores de menor a mayor rango de edad.
+
+El resto de variables que necesitan codificación como `gender`, `marital_status`, `department` y `work_mode` serán codificadas en la fase 4, según las necesidades del modelo. Además, `employee_id` se mueve al índice del dataset para poder identificar a cada empleado posteriormente.
+
+**Conjunto final**
+
+Por último se separa el dataset en conjuntos de entrenamiento (*train*) y prueba (*test*) para la fase de modelado. La separación es 70/30 y estratificada por `attrition`, para mantener la misma proporción de fugas en ambos conjuntos dado el desequilibrio de la variable objetivo. Se fija la semilla (`random_state=42`) para que sea reproducible y los conjuntos se guardan en `data/processed/`.
+
 ### 4. Modelado
 ### 5. Evaluación
 ### 6. Despliegue
