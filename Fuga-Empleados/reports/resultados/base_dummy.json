@@ -1,0 +1,8 @@
+{
+  "modelo": "base_dummy",
+  "auc_train_media": 0.5,
+  "auc_val_media": 0.5,
+  "auc_val_std": 0.0,
+  "auc_pr_oof": 0.1788,
+  "tasa_fuga": 0.1791
+}
