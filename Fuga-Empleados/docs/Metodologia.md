@@ -255,5 +255,49 @@ El resto de variables que necesitan codificación como `gender`, `marital_status
 Por último se separa el dataset en conjuntos de entrenamiento (*train*) y prueba (*test*) para la fase de modelado. La separación es 70/30 y estratificada por `attrition`, para mantener la misma proporción de fugas en ambos conjuntos dado el desequilibrio de la variable objetivo. Se fija la semilla (`random_state=42`) para que sea reproducible y los conjuntos se guardan en `data/processed/`.
 
 ### 4. Modelado
+
+#### 4.1 Seleccionar la técnica de modelado
+
+**Técnicas candidatas**
+
+Las técnicas seleccionadas para el desarrollo del problema son:
+- Dummy Classifier (Modelo base referencia).
+- Regresión Logística.
+- Random Forest.
+- XGBoost.
+
+Cada modelo se construye en un notebook diferente y se guardan los resultados de las métricas para comparar.
+
+**Supuestos de cada técnica**
+
+Cada una de las técnicas requiere un tratamiento de datos diferente, en el caso del modelo `Dummy` no se aplica ningún tratamiento ya que se fija en la variable objetivo y asigna a todos los empleados la misma probabilidad.
+
+Con la `regresión logística` hay que escalar y codificar los datos de forma previa para que el modelo pueda trabajar. Aunque no es un requisito necesario, las variables continuas se escalan para que tengan media 0 y desviación 1. En cuanto a las variables categóricas, se le aplica una transformación dummie u OneHotEncoding que asigna valores 0 y 1 para identificar cada dato. 
+
+#### 4.2 Diseñar las pruebas
+
+**Diseño de la validación**
+
+Los modelos se comparan mediante validación cruzada con estratos de 5 particiones (folds) sobre el conjunto de entrenamiento, fijando siempre la misma partición. De esta forma, cada empleado recibe una probabilidad calculada por un modelo que no ha visto los datos durante su entrenamiento (predicciones *out-of-fold*, OOF).
+
+**Métrica y modelo base**
+
+La métrica principal para medir los resultados es **AUC-ROC** de entrenamiento y validación. Comparar estos dos conjuntos permite saber si hay sobreajuste o infraajuste. El umbral de comparación sigue el mismo criterio en todos los modelos, el más alto que alcance un Recall de al menos el 80%. De esta forma, a igual valor de Recall, es mejor el que tenga mayor Precision.
+
+- El *Recall* es una métrica que nos indica que proporción de los casos positivos reales logra detectar el modelo.
+- Precision nos indica que proporción de las predicciones positivas son realmente positivas.
+
+Finalmente, el conjunto test no interviene en el ajuste y comparación de modelos. Se reserva para la evaluación del modelo ganador en la fase 5.
+
+#### 4.3 Construir el modelo
+
+**Configuración de parámetros**
+
+*Dummy Classifier*
+
+Se configura con `strategy=prior`, que asigna a todos los empleados la tasa de fuga del conjunto de entrenamiento. No cuenta con hiperparámetros que ajustar.
+
+*Regresión Logística*
+
 ### 5. Evaluación
 ### 6. Despliegue
