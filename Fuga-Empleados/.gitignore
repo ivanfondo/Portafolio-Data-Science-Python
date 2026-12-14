@@ -8,3 +8,5 @@ models/*
 !models/.gitkeep
 
 .venv/
+
+memoria.md
