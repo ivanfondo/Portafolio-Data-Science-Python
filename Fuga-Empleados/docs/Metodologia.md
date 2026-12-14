@@ -265,6 +265,7 @@ Las técnicas seleccionadas para el desarrollo del problema son:
 - Regresión Logística.
 - Random Forest.
 - XGBoost.
+- LightGBM.
 
 Cada modelo se construye en un notebook diferente y se guardan los resultados de las métricas para comparar.
 
@@ -272,22 +273,24 @@ Cada modelo se construye en un notebook diferente y se guardan los resultados de
 
 Cada una de las técnicas requiere un tratamiento de datos diferente, en el caso del modelo `Dummy` no se aplica ningún tratamiento ya que se fija en la variable objetivo y asigna a todos los empleados la misma probabilidad.
 
-Con la `regresión logística` hay que escalar y codificar los datos de forma previa para que el modelo pueda trabajar. Aunque no es un requisito necesario, las variables continuas se escalan para que tengan media 0 y desviación 1. En cuanto a las variables categóricas, se le aplica una transformación dummie u OneHotEncoding que asigna valores 0 y 1 para identificar cada dato. 
+Con la `regresión logística` hay que escalar y codificar los datos de forma previa para que el modelo pueda trabajar. Las variables numéricas se escalan para que tengan media 0 y desviación 1, algo necesario al aplicar regularización, ya que la penalización depende de la escala de cada variable. En cuanto a las variables categóricas, se les aplica una transformación dummy u OneHotEncoding que asigna valores 0 y 1 para identificar cada categoría. Además, este modelo asume que la relación de cada variable con el riesgo de fuga es lineal (en escala logit) y es sensible a la multicolinealidad.
 
 #### 4.2 Diseñar las pruebas
 
 **Diseño de la validación**
 
-Los modelos se comparan mediante validación cruzada con estratos de 5 particiones (folds) sobre el conjunto de entrenamiento, fijando siempre la misma partición. De esta forma, cada empleado recibe una probabilidad calculada por un modelo que no ha visto los datos durante su entrenamiento (predicciones *out-of-fold*, OOF).
+Los modelos se comparan mediante validación cruzada estratificada de 5 particiones (folds) sobre el conjunto de entrenamiento, usando siempre las mismas particiones. De esta forma, cada empleado recibe una probabilidad calculada por un modelo que no ha visto a ese empleado durante su entrenamiento (predicciones *out-of-fold*, OOF).
 
 **Métrica y modelo base**
 
-La métrica principal para medir los resultados es **AUC-ROC** de entrenamiento y validación. Comparar estos dos conjuntos permite saber si hay sobreajuste o infraajuste. El umbral de comparación sigue el mismo criterio en todos los modelos, el más alto que alcance un Recall de al menos el 80%. De esta forma, a igual valor de Recall, es mejor el que tenga mayor Precision.
+La métrica principal para medir los resultados es **AUC-ROC** de validación, con la que se comparan los modelos. Observar también el resultado de entrenamiento permite saber si hay sobreajuste o infraajuste. Como referencia se utiliza el modelo `Dummy`, que marca el mínimo a superar.
 
-- El *Recall* es una métrica que nos indica que proporción de los casos positivos reales logra detectar el modelo.
-- Precision nos indica que proporción de las predicciones positivas son realmente positivas.
+El umbral de decisión sigue el mismo criterio en todos los modelos, el más alto que alcance un Recall de al menos el 80%. De esta forma, a igual valor de Recall, es mejor el que tenga mayor Precisión.
 
-Finalmente, el conjunto test no interviene en el ajuste y comparación de modelos. Se reserva para la evaluación del modelo ganador en la fase 5.
+- El *Recall* es una métrica que nos indica qué proporción de los casos positivos reales logra detectar el modelo.
+- La *Precisión* nos indica qué proporción de las predicciones positivas son realmente positivas.
+
+Finalmente, el conjunto test no interviene en el ajuste ni en la comparación de modelos. Se reserva para la evaluación del modelo ganador en la fase 5.
 
 #### 4.3 Construir el modelo
 
@@ -295,9 +298,86 @@ Finalmente, el conjunto test no interviene en el ajuste y comparación de modelo
 
 *Dummy Classifier*
 
-Se configura con `strategy=prior`, que asigna a todos los empleados la tasa de fuga del conjunto de entrenamiento. No cuenta con hiperparámetros que ajustar.
+Se configura con `strategy='prior'`, que asigna a todos los empleados la tasa de fuga del conjunto de entrenamiento. No cuenta con hiperparámetros que ajustar.
 
 *Regresión Logística*
+
+Antes del ajuste de parámetros, se explora el comportamiento de las variables de forma manual.
+
+- Se mide la *multicolinealidad* mediante el Factor de Inflación de la Varianza (VIF). El motivo de usar el VIF es determinar qué variables eliminar no solo por no ser significativas, sino porque pueden estar siendo explicadas por otras variables. Al retirar `job_level`, `total_working_years` y `business_travel_days_per_year`, el VIF máximo baja de 6,24 a 3,39.
+
+- Las variables categóricas tampoco resultaban significativas en la primera pasada del modelo y se decide realizar un test conjunto de razón de verosimilitud. El resultado del test indica que no aportan una mejora significativa y se eliminan del modelo exploratorio.
+
+Este proceso de prueba y error se puede repetir hasta eliminar lo que no es significativo, pero no es el mejor método, ya que eliminar variables buscando que todas sean significativas no implica una mejora del modelo. Por este motivo, la selección de variables se realiza mediante regularización partiendo del set de variables inicial, salvo `age` y `monthly_income`, sustituidas por `age_bin` y `log_income`.
+
+Los parámetros se buscan mediante *Optuna*, en 50 intentos que maximizan el AUC-ROC de validación.
+
+| Hiperparámetro | Qué controla | Valores probados | Elegido |
+|---|---|---|---|
+| `l1_ratio` | Tipo de regularización: L1 (Lasso) o L2 (Ridge) | 0 (L2) y 1 (L1) | 1 (L1) |
+| `C` | Intensidad: a menor valor, más penalización | De 0,001 a 10 | 0,0955 |
+
+El mejor resultado de cada regularización es prácticamente igual:
+
+| Regularización | C | AUC train | AUC validación |
+|---|---|---|---|
+| L1 | 0,0955 | 0,775 | 0,768 |
+| L2 | 0,0076 | 0,776 | 0,766 |
+
+Se elige L1 por sencillez: lleva a cero los coeficientes que no aportan, mientras que L2 conserva todas las variables.
+
+**Modelos entrenados**
+
+*Regresión Logística L1*
+
+El modelo conserva 16 de los 36 coeficientes. Los de mayor peso son:
+
+| Variable | Coeficiente | Efecto sobre la fuga |
+|---|---|---|
+| `burnout_score` | 0,423 | Aumenta |
+| `manager_support_score` | -0,308 | Reduce |
+| `engagement_score` | -0,273 | Reduce |
+| `years_since_promotion` | 0,187 | Aumenta |
+| `overtime_hours_per_week` | 0,166 | Aumenta |
+| `perceived_ai_job_risk` | 0,158 | Aumenta |
+| `salary_hike_pct` | -0,128 | Reduce |
+| `num_prior_companies` | 0,127 | Aumenta |
+
+Estas ocho variables además coinciden con las que resultan significativas en la exploración manual. Todas las categóricas quedan fuera, tal como ocurrió con el test realizado.
+
+#### 4.4 Evaluar el modelo
+
+**Evaluación técnica**
+
+*Regresión logística L1*
+
+Los resultados frente a los criterios definidos en el apartado 1.3 son:
+
+| Criterio | Objetivo | Resultado | ¿Se cumple? |
+|---|---|---|---|
+| AUC-ROC | ≥ 0,80 | 0,767 | No |
+| Recall | ≥ 80% | 80% | Sí, con umbral 0,14 |
+| Precisión | Superar con claridad el 18% | 30% | Sí, aunque con muchas falsas alarmas |
+| AUC-PR | Superar el modelo base (0,179) | 0,426 | Sí |
+
+El AUC-ROC indica que, al escoger al azar un empleado que se va y otro que se queda, el modelo asigna más riesgo al que se va el 77% de las veces. Los valores de entrenamiento (0,775) y validación (0,768) son muy parecidos, por lo que no hay signos de sobreajuste. El resultado de validación varía alrededor de ±0,03 entre particiones, algo a tener en cuenta al comparar con otros modelos.
+
+![Curva ROC de la regresión logística](../reports/figures/roc_logistica_l1.png)
+
+Con el umbral de 0,14 se detecta a 502 de los 627 empleados que se van. A cambio, 1.185 empleados que se quedan aparecen señalados, es decir, 7 de cada 10 avisos son falsas alarmas. Que este precio sea asumible depende de los costes de intervención, todavía sin definir.
+
+Por este motivo, un único umbral puede no ser la mejor solución para el negocio. Como alternativa se plantean estratos de decisión, que agrupan a los empleados por nivel de riesgo para que RRHH decida hasta dónde actuar según su capacidad. Entre los 100 empleados con mayor riesgo, por ejemplo, el 61% se va realmente. Estos estratos se construirán con el modelo ganador.
+
+En cuanto a la interpretación, el riesgo de fuga se asocia sobre todo al desgaste, a la falta de apoyo del responsable y al bajo compromiso. Se trata de una asociación y no de una causa: estos resultados orientan a RRHH, pero no aseguran que actuar sobre una variable evite la fuga.
+
+**Comparación y ajuste**
+
+| Modelo | AUC train | AUC validación | AUC-ROC OOF | AUC-PR OOF | Umbral | Recall | Precisión |
+|---|---|---|---|---|---|---|---|
+| Dummy | 0,500 | 0,500 | 0,499 | 0,179 | - | - | - |
+| Logística L1 | 0,775 | 0,768 | 0,767 | 0,426 | 0,14 | 80% | 30% |
+
+La regresión logística supera con claridad al modelo base, pero se queda por debajo del objetivo de AUC-ROC. Puede que un modelo lineal no capte toda la información o que las variables disponibles no den para más. Se comprobará con Random Forest, XGBoost y LightGBM, capaces de captar relaciones no lineales e interacciones.
 
 ### 5. Evaluación
 ### 6. Despliegue

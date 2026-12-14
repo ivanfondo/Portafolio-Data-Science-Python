@@ -26,10 +26,13 @@ Fuga-Empleados/
 │   └── Metodologia.md    # Desarrollo de la metodología CRISP-DM
 ├── models/               # Modelos entrenados (pendiente)
 ├── notebooks/
-│   ├── 02_compresion_datos.ipynb   # Fase 2: comprensión de los datos
-│   └── 03_preparacion_datos.ipynb  # Fase 3: preparación de los datos
+│   ├── 02_compresion_datos.ipynb        # Fase 2: comprensión de los datos
+│   ├── 03_preparacion_datos.ipynb       # Fase 3: preparación de los datos
+│   ├── 04_0_modelo_base.ipynb           # Fase 4: modelo base de referencia (Dummy)
+│   └── 04_01_regresion_logistica.ipynb  # Fase 4: regresión logística
 ├── reports/
-│   └── figures/          # Gráficos para los informes
+│   ├── figures/          # Gráficos para los informes
+│   └── resultados/       # Métricas y predicciones de cada modelo
 ├── src/                  # Código reutilizable en Python (pendiente)
 ├── requirements.txt      # Dependencias del proyecto
 └── README.md
@@ -42,7 +45,7 @@ Fuga-Empleados/
 | 1. Comprensión del negocio | Completada | [`docs/Metodologia.md`](docs/Metodologia.md) |
 | 2. Comprensión de los datos | Completada | [`notebooks/02_compresion_datos.ipynb`](notebooks/02_compresion_datos.ipynb) |
 | 3. Preparación de los datos | Completada | [`notebooks/03_preparacion_datos.ipynb`](notebooks/03_preparacion_datos.ipynb), `data/processed/` |
-| 4. Modelado | Pendiente | `notebooks/`, `models/` |
+| 4. Modelado | En curso | [`notebooks/04_0_modelo_base.ipynb`](notebooks/04_0_modelo_base.ipynb), [`notebooks/04_01_regresion_logistica.ipynb`](notebooks/04_01_regresion_logistica.ipynb), [`reports/resultados/`](reports/resultados/) |
 | 5. Evaluación | Pendiente | `reports/` |
 | 6. Despliegue | Pendiente | `app/` y cuadro de mando en Power BI |
 
