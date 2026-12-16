@@ -275,6 +275,8 @@ Cada una de las técnicas requiere un tratamiento de datos diferente, en el caso
 
 Con la `regresión logística` hay que escalar y codificar los datos de forma previa para que el modelo pueda trabajar. Las variables numéricas se escalan para que tengan media 0 y desviación 1, algo necesario al aplicar regularización, ya que la penalización depende de la escala de cada variable. En cuanto a las variables categóricas, se les aplica una transformación dummy u OneHotEncoding que asigna valores 0 y 1 para identificar cada categoría. Además, este modelo asume que la relación de cada variable con el riesgo de fuga es lineal (en escala logit) y es sensible a la multicolinealidad.
 
+Para trabajar con `Random Forest` necesitamos codificar las variables categóricas, ya que, al igual que la regresión logística, necesita que los campos sean numéricos. En cuanto a las variables numéricas, no es necesario escalar los datos, ya que el algoritmo divide a los empleados mediante reglas basadas en umbrales y la escala no es relevante. Por el mismo motivo se usan `age` y `monthly_income` originales en lugar de `age_bin` y `log_income`. La multicolinealidad no afecta a sus predicciones, aunque reparte la importancia entre las variables correlacionadas. La principal diferencia a destacar es que se trata de un modelo no lineal, por tanto es capaz de capturar relaciones no lineales e interacciones entre variables que la regresión logística no puede.
+
 #### 4.2 Diseñar las pruebas
 
 **Diseño de la validación**
@@ -296,11 +298,11 @@ Finalmente, el conjunto test no interviene en el ajuste ni en la comparación de
 
 **Configuración de parámetros**
 
-*Dummy Classifier*
+***Dummy Classifier***
 
 Se configura con `strategy='prior'`, que asigna a todos los empleados la tasa de fuga del conjunto de entrenamiento. No cuenta con hiperparámetros que ajustar.
 
-*Regresión Logística*
+***Regresión Logística***
 
 Antes del ajuste de parámetros, se explora el comportamiento de las variables de forma manual.
 
@@ -326,9 +328,60 @@ El mejor resultado de cada regularización es prácticamente igual:
 
 Se elige L1 por sencillez: lleva a cero los coeficientes que no aportan, mientras que L2 conserva todas las variables.
 
+***Random Forest***
+
+Previa optimización de parámetros mediante Optuna, se construye un modelo con los valores por defecto (100 árboles sin límite de crecimiento) para tener una referencia frente al modelo optimizado.
+
+Una vez el modelo de referencia está construido, se lanza un estudio con Optuna, en 50 intentos que maximizan el AUC-ROC de validación, para encontrar los mejores parámetros. Se incluyen los hiperparámetros que controlan el crecimiento de los árboles (`max_depth` y `min_samples_leaf`), ya que el modelo base memoriza el conjunto de entrenamiento, junto con los que más influyen en este algoritmo:
+
+| Hiperparámetro | Qué controla | Valores probados | Elegido |
+|---|---|---|---|
+| `n_estimators` | Número de árboles | De 100 a 500 | 100 |
+| `max_depth` | Profundidad máxima de cada árbol | De 3 a 20 | 13 |
+| `min_samples_leaf` | Número mínimo de empleados en cada hoja | De 1 a 50 | 21 |
+| `max_features` | Proporción de variables que puede elegir cada división | De 0,1 a 1 | 0,255 |
+| `class_weight` | Peso de cada clase de la variable objetivo | None y balanced | Balanced |
+
+También se lanza una segunda búsqueda de parámetros para un nuevo modelo, que consiste en reducir el número de variables empleadas. Al tratarse de un modelo *caja negra*, sin coeficientes, se usa la librería *SHAP* para medir cuánto aporta cada variable a la predicción de cada empleado y ver cuáles son más relevantes.
+
+![Importancia SHAP del Random Forest optimizado](../reports/figures/shap_random_forest.png)
+
+Cada punto es un empleado: su posición indica si la variable le sube o le baja el riesgo de fuga, y el color indica si el valor de la variable es alto o bajo. A partir de la undécima variable, la aportación de cada una es mínima. Para no quedarnos con la perspectiva visual, se mide el AUC de validación del modelo con las variables más importantes:
+
+| Número de variables | 5 | 8 | 10 | 11 | 13 | 15 | 20 | 36 |
+|---|---|---|---|---|---|---|---|---|
+| AUC validación | 0,751 | 0,759 | 0,761 | 0,763 | 0,762 | 0,762 | 0,761 | 0,760 |
+
+A partir de 11 variables el AUC deja de mejorar y se estabiliza en torno a 0,76. Se seleccionan esas 11 variables, que acumulan cerca del 89% de la importancia SHAP. Al cambiar el número de variables también cambian los hiperparámetros óptimos, por lo que se lanza de nuevo el estudio con Optuna:
+
+| Hiperparámetro | Qué controla | Valores probados | Elegido |
+|---|---|---|---|
+| `n_estimators` | Número de árboles | De 100 a 500 | 250 |
+| `max_depth` | Profundidad máxima de cada árbol | De 3 a 20 | 8 |
+| `min_samples_leaf` | Número mínimo de empleados en cada hoja | De 1 a 50 | 8 |
+| `max_features` | Proporción de variables que puede elegir cada división | De 0,1 a 1 | 0,226 |
+| `class_weight` | Peso de cada clase de la variable objetivo | None y balanced | Balanced |
+
+Hay que tener en cuenta que las variables se seleccionan con SHAP sobre todo el conjunto de entrenamiento, el mismo que se usa después en la validación cruzada, por lo que el resultado del modelo reducido puede ser ligeramente optimista. La evaluación en test de la fase 5 lo comprobará.
+
+Los resultados de cada modelo se presentan en la siguiente tabla:
+
+| Modelo | Variables | AUC train | AUC validación |
+|---|---|---|---|
+| Base | 36 | 1,000 | 0,740 |
+| Optimizado | 36 | 0,896 | 0,762 |
+| Optimizado reducido | 11 | 0,918 | 0,765 |
+
+Se puede ver cómo el modelo base sin optimizar capta parte del patrón (0,74 en validación), pero al no tener límites memoriza el conjunto de entrenamiento (1,00 en train).
+
+Si se observan los resultados optimizados, frenar el crecimiento de los árboles a través del ajuste de parámetros evita que el modelo memorice los datos, dando como resultado una ligera mejora en la capacidad de generalización.
+
+Los dos modelos optimizados obtienen resultados equivalentes, por lo que se elige el reducido: consigue el mismo rendimiento con 11 variables en lugar de 36, lo que facilita llevarlo a producción.
+
+
 **Modelos entrenados**
 
-*Regresión Logística L1*
+***Regresión Logística L1***
 
 El modelo conserva 16 de los 36 coeficientes. Los de mayor peso son:
 
@@ -345,11 +398,32 @@ El modelo conserva 16 de los 36 coeficientes. Los de mayor peso son:
 
 Estas ocho variables además coinciden con las que resultan significativas en la exploración manual. Todas las categóricas quedan fuera, tal como ocurrió con el test realizado.
 
+***Random Forest optimizado reducido***
+
+Como hemos indicado, el modelo elegido es el que obtiene los mismos resultados con 11 variables. Al no tener coeficientes, el peso de cada variable se mide con la importancia SHAP: el cambio medio, en probabilidad, que cada variable produce en el riesgo de un empleado. El efecto se obtiene a partir de la relación entre el valor de la variable y su valor SHAP.
+
+| Variable | Importancia SHAP | Efecto sobre la fuga |
+|---|---|---|
+| `burnout_score` | 0,076 | Aumenta |
+| `engagement_score` | 0,059 | Reduce |
+| `manager_support_score` | 0,046 | Reduce |
+| `overtime_hours_per_week` | 0,038 | Aumenta |
+| `salary_hike_pct` | 0,027 | Reduce |
+| `work_life_balance_score` | 0,026 | Reduce |
+| `years_since_promotion` | 0,025 | Aumenta |
+| `perceived_ai_job_risk` | 0,021 | Aumenta |
+| `monthly_income` | 0,017 | Reduce |
+| `performance_rating` | 0,011 | Reduce |
+| `last_review_score` | 0,009 | Reduce |
+
+Por ejemplo, `burnout_score` mueve de media 7,6 puntos la probabilidad de fuga de un empleado. Siete de las ocho variables con más peso en la regresión logística aparecen también aquí, todas con el mismo efecto; solo queda fuera `num_prior_companies`. Que dos modelos tan distintos coincidan en las variables relevantes da solidez a la interpretación. El Random Forest añade `work_life_balance_score`, `monthly_income` y las dos variables de evaluación del rendimiento (`performance_rating` y `last_review_score`).
+
+
 #### 4.4 Evaluar el modelo
 
 **Evaluación técnica**
 
-*Regresión logística L1*
+***Regresión logística L1***
 
 Los resultados frente a los criterios definidos en el apartado 1.3 son:
 
@@ -364,11 +438,35 @@ El AUC-ROC indica que, al escoger al azar un empleado que se va y otro que se qu
 
 ![Curva ROC de la regresión logística](../reports/figures/roc_logistica_l1.png)
 
-Con el umbral de 0,14 se detecta a 502 de los 627 empleados que se van. A cambio, 1.185 empleados que se quedan aparecen señalados, es decir, 7 de cada 10 avisos son falsas alarmas. Que este precio sea asumible depende de los costes de intervención, todavía sin definir.
+Con el umbral de 0,14 se detecta a 502 de los 627 empleados que se van. A cambio, 1.185 empleados que se quedan aparecen señalados. Que este precio sea asumible depende de los costes de intervención, todavía sin definir.
 
 Por este motivo, un único umbral puede no ser la mejor solución para el negocio. Como alternativa se plantean estratos de decisión, que agrupan a los empleados por nivel de riesgo para que RRHH decida hasta dónde actuar según su capacidad. Entre los 100 empleados con mayor riesgo, por ejemplo, el 61% se va realmente. Estos estratos se construirán con el modelo ganador.
 
 En cuanto a la interpretación, el riesgo de fuga se asocia sobre todo al desgaste, a la falta de apoyo del responsable y al bajo compromiso. Se trata de una asociación y no de una causa: estos resultados orientan a RRHH, pero no aseguran que actuar sobre una variable evite la fuga.
+
+***Random Forest optimizado reducido***
+
+Los resultados frente a los criterios definidos en el apartado 1.3 son:
+
+| Criterio | Objetivo | Resultado | ¿Se cumple? |
+|---|---|---|---|
+| AUC-ROC | ≥ 0,80 | 0,763 | No |
+| Recall | ≥ 80% | 80% | Sí, con umbral 0,40 |
+| Precisión | Superar con claridad el 18% | 30% | Sí, aunque con muchas falsas alarmas |
+| AUC-PR | Superar el modelo base (0,179) | 0,410 | Sí |
+
+Al igual que la regresión logística, el modelo no alcanza el objetivo de AUC-ROC. El AUC de entrenamiento (0,918) supera en unos 15 puntos al de validación (0,765), lo que indica cierto sobreajuste: el modelo se ajusta más al conjunto de entrenamiento que la regresión logística. Aun así, el resultado de validación es estable entre particiones (±0,026).
+
+![Curva ROC del Random Forest frente a la regresión logística](../reports/figures/roc_random_forest.png)
+
+La curva del Random Forest reducido queda prácticamente superpuesta a la de la regresión logística, mientras que la del modelo base queda por debajo, reflejo de lo que aporta la optimización.
+
+El umbral sube de 0,14 a 0,40 respecto a la regresión logística. No se trata de una mejora: se debe a `class_weight='balanced'`, que da más peso a las fugas durante el entrenamiento y desplaza las probabilidades hacia arriba. Como el umbral se fija siempre para alcanzar un Recall del 80%, la comparación entre modelos no se ve afectada.
+
+Con este umbral se detecta a 502 de los 627 empleados que se van, igual que con la regresión logística, y aparecen señalados 1.163 empleados que se quedan, frente a 1.185. La diferencia es mínima y entra dentro de la variación normal entre particiones. Lo mismo ocurre entre los 100 empleados con mayor riesgo, donde se va realmente el 60%, frente al 61% de la regresión logística.
+
+En cuanto a la interpretación, el riesgo de fuga se asocia de nuevo sobre todo al desgaste, al bajo compromiso y a la falta de apoyo del responsable. Como en la regresión logística, se trata de una asociación y no de una causa.
+
 
 **Comparación y ajuste**
 
@@ -376,8 +474,13 @@ En cuanto a la interpretación, el riesgo de fuga se asocia sobre todo al desgas
 |---|---|---|---|---|---|---|---|
 | Dummy | 0,500 | 0,500 | 0,499 | 0,179 | - | - | - |
 | Logística L1 | 0,775 | 0,768 | 0,767 | 0,426 | 0,14 | 80% | 30% |
+| RandomForest Opt Reducido | 0,9184 | 0,7651 | 0,7632 | 0,4098 | 0,40 | 80% | 30% |
 
-La regresión logística supera con claridad al modelo base, pero se queda por debajo del objetivo de AUC-ROC. Puede que un modelo lineal no capte toda la información o que las variables disponibles no den para más. Se comprobará con Random Forest, XGBoost y LightGBM, capaces de captar relaciones no lineales e interacciones.
+La regresión logística supera con claridad al modelo base, pero se queda por debajo del objetivo de AUC-ROC. Puede que un modelo lineal no capte toda la información o que las variables disponibles no den para más.
+
+El Random Forest obtiene un resultado prácticamente igual al de la regresión logística: la diferencia de AUC-ROC (0,765 frente a 0,768) es menor que la variación entre particiones (±0,03), por lo que se considera un empate, y tampoco alcanza el 0,80 de AUC-ROC. Que un modelo capaz de captar relaciones no lineales e interacciones no mejore a la regresión logística apunta a que la limitación está en los datos más que en el algoritmo. Se comprobará con XGBoost y LightGBM.
+
+A igualdad de resultados, cada modelo tiene sus ventajas: la regresión logística apenas muestra sobreajuste y sus coeficientes se interpretan de forma directa, mientras que el Random Forest reducido necesita menos variables (11 frente a 16). La elección se hará cuando se hayan evaluado todos los algoritmos
 
 ### 5. Evaluación
 ### 6. Despliegue
