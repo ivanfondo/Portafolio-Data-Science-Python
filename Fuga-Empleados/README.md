@@ -21,10 +21,11 @@ Fuga-Empleados/
 ├── app/                  # Aplicación / cuadro de mando (pendiente)
 ├── data/
 │   ├── raw/              # Datos originales sin modificar (CSV)
-│   └── processed/        # Conjuntos train/test tras la preparación
+│   ├── processed/        # Conjuntos train/test tras la preparación
+│   └── powerbi/          # CSV para el cuadro de mando (generados por src/)
 ├── docs/
 │   └── Metodologia.md    # Desarrollo de la metodología CRISP-DM
-├── models/               # Modelo final entrenado (logistica_l1.joblib)
+├── models/               # logistica_l1.joblib (train) y logistica_l1_final.joblib (5.000)
 ├── notebooks/
 │   ├── 02_compresion_datos.ipynb        # Fase 2: comprensión de los datos
 │   ├── 03_preparacion_datos.ipynb       # Fase 3: preparación de los datos
@@ -36,7 +37,11 @@ Fuga-Empleados/
 ├── reports/
 │   ├── figures/          # Gráficos para los informes
 │   └── resultados/       # Métricas y predicciones de cada modelo
-├── src/                  # Código reutilizable en Python (pendiente)
+├── src/
+│   ├── config.py                  # Rutas, semilla y nombres de los factores
+│   ├── preparacion.py             # Transformaciones del notebook 03 como función
+│   ├── entrenar_modelo_final.py   # Vuelve a entrenar la logística L1 con los 5.000
+│   └── exportar_powerbi.py        # empleados.csv, factores.csv y curva_test.csv
 ├── requirements.txt      # Dependencias del proyecto
 └── README.md
 ```
@@ -50,7 +55,7 @@ Fuga-Empleados/
 | 3. Preparación de los datos | Completada | [`notebooks/03_preparacion_datos.ipynb`](notebooks/03_preparacion_datos.ipynb), `data/processed/` |
 | 4. Modelado | Completada | [`notebooks/04_0_modelo_base.ipynb`](notebooks/04_0_modelo_base.ipynb), [`notebooks/04_01_regresion_logistica.ipynb`](notebooks/04_01_regresion_logistica.ipynb), [`notebooks/04_02_random_forest.ipynb`](notebooks/04_02_random_forest.ipynb), [`notebooks/04_03_xgboost.ipynb`](notebooks/04_03_xgboost.ipynb), [`reports/resultados/`](reports/resultados/) |
 | 5. Evaluación | Completada | [`notebooks/05_evaluacion.ipynb`](notebooks/05_evaluacion.ipynb), [`models/`](models/), [`reports/figures/`](reports/figures/) |
-| 6. Despliegue | Pendiente | `app/` y cuadro de mando en Power BI |
+| 6. Despliegue | En curso | [`src/`](src/), `data/powerbi/` y cuadro de mando en Power BI |
 
 ## Resultados
 
@@ -91,4 +96,11 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows
 pip install -r requirements.txt
 jupyter lab
+```
+
+Para generar los datos del cuadro de mando (requiere haber ejecutado los notebooks 03 y 04_01):
+
+```bash
+python src/entrenar_modelo_final.py   # modelo final con los 5.000 empleados
+python src/exportar_powerbi.py        # CSV en data/powerbi/
 ```
