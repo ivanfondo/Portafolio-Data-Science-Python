@@ -265,7 +265,6 @@ Las técnicas seleccionadas para el desarrollo del problema son:
 - Regresión Logística.
 - Random Forest.
 - XGBoost.
-- LightGBM.
 
 Cada modelo se construye en un notebook diferente y se guardan los resultados de las métricas para comparar.
 
@@ -275,7 +274,9 @@ Cada una de las técnicas requiere un tratamiento de datos diferente, en el caso
 
 Con la `regresión logística` hay que escalar y codificar los datos de forma previa para que el modelo pueda trabajar. Las variables numéricas se escalan para que tengan media 0 y desviación 1, algo necesario al aplicar regularización, ya que la penalización depende de la escala de cada variable. En cuanto a las variables categóricas, se les aplica una transformación dummy u OneHotEncoding que asigna valores 0 y 1 para identificar cada categoría. Además, este modelo asume que la relación de cada variable con el riesgo de fuga es lineal (en escala logit) y es sensible a la multicolinealidad.
 
-Para trabajar con `Random Forest` necesitamos codificar las variables categóricas, ya que, al igual que la regresión logística, necesita que los campos sean numéricos. En cuanto a las variables numéricas, no es necesario escalar los datos, ya que el algoritmo divide a los empleados mediante reglas basadas en umbrales y la escala no es relevante. Por el mismo motivo se usan `age` y `monthly_income` originales en lugar de `age_bin` y `log_income`. La multicolinealidad no afecta a sus predicciones, aunque reparte la importancia entre las variables correlacionadas. La principal diferencia a destacar es que se trata de un modelo no lineal, por tanto es capaz de capturar relaciones no lineales e interacciones entre variables que la regresión logística no puede.
+Para trabajar con `Random Forest` y `XGBoost` necesitamos codificar las variables categóricas, ya que, al igual que la regresión logística, necesitan que los campos sean numéricos. En cuanto a las variables numéricas, no es necesario escalar los datos, ya que estos algoritmos dividen a los empleados mediante reglas basadas en umbrales y la escala no es relevante. Por el mismo motivo se usan `age` y `monthly_income` originales en lugar de `age_bin` y `log_income`. La multicolinealidad no afecta a sus predicciones, aunque reparte la importancia entre las variables correlacionadas. La principal diferencia a destacar es que se trata de modelos no lineales, por tanto son capaces de capturar relaciones no lineales e interacciones entre variables que la regresión logística no puede.
+
+La diferencia entre ambos está en cómo combinan los árboles. `Random Forest` construye muchos árboles independientes y promedia sus predicciones, mientras que `XGBoost` los construye de forma secuencial, de modo que cada árbol nuevo corrige los errores de los anteriores. Por este motivo, `XGBoost` necesita ajustar la tasa de aprendizaje (`learning_rate`) y puede sobreajustar con más facilidad si no se controla el crecimiento de los árboles.
 
 #### 4.2 Diseñar las pruebas
 
@@ -378,6 +379,59 @@ Si se observan los resultados optimizados, frenar el crecimiento de los árboles
 
 Los dos modelos optimizados obtienen resultados equivalentes, por lo que se elige el reducido: consigue el mismo rendimiento con 11 variables en lugar de 36, lo que facilita llevarlo a producción.
 
+***XGBoost***
+
+Al igual que con el Random Forest, primero se construye un modelo con los valores por defecto (100 árboles de profundidad 6 y `learning_rate` de 0,3) que sirve como referencia para los modelos optimizados.
+
+Después se lanza un estudio con Optuna, en 50 intentos que maximizan el AUC-ROC de validación.
+
+Los parámetros que se ajustan con este modelo cambian en relación al Random Forest. Aparece, entre otros, el `learning_rate`, la tasa de aprendizaje: cuánto aporta cada árbol nuevo a la predicción final. Con un valor bajo, cada árbol corrige solo una parte del error y hacen falta más árboles. El peso de las fugas se controla con `scale_pos_weight`, que se prueba sin peso (1) y con la proporción entre empleados que se quedan y que se van (4,58), equivalente al `class_weight='balanced'` del Random Forest.
+
+| Hiperparámetro | Qué controla | Valores probados | Elegido |
+|---|---|---|---|
+| `n_estimators` | Número de árboles | De 100 a 1.000 | 400 |
+| `max_depth` | Profundidad máxima de cada árbol | De 1 a 8 | 6 |
+| `learning_rate` | Cuánto aporta cada árbol a la predicción final | De 0,005 a 0,3 | 0,007 |
+| `subsample` | Proporción de empleados que usa cada árbol | De 0,5 a 1 | 0,902 |
+| `min_child_weight` | Tamaño mínimo de cada hoja (similar a `min_samples_leaf`) | De 1 a 50 | 12 |
+| `scale_pos_weight` | Peso de las fugas frente a los que se quedan | 1 y 4,58 | 1 |
+| `colsample_bytree` | Proporción de variables que usa cada árbol | De 0,5 a 1 | 0,665 |
+
+A diferencia del Random Forest, la optimización no limita la profundidad de los árboles: 6 es el valor por defecto. Lo que evita que el modelo memorice los datos es que aprende más despacio (`learning_rate` baja de 0,3 a 0,007) y exige hojas más grandes (`min_child_weight` = 12). La profundidad apenas influye: entre 5 y 8 el AUC de validación es prácticamente el mismo (de 0,762 a 0,763). Tampoco se elige dar más peso a las fugas (`scale_pos_weight` = 1), ya que no mejora el AUC.
+
+Igual que con el Random Forest, se lanza una segunda búsqueda reduciendo el número de variables. Para saber qué variables se seleccionan, se calcula su importancia mediante *SHAP*:
+
+![Importancia SHAP del XGBoost optimizado](../reports/figures/shap_xgboost.png)
+
+El gráfico se lee igual que el del Random Forest. Las variables principales son prácticamente las mismas, aunque con algún cambio de orden. Para no quedarnos con la perspectiva visual, se mide el AUC de validación según el número de variables, que vuelve a estabilizarse a partir de 11:
+
+| Número de variables | 5 | 8 | 10 | 11 | 13 | 15 | 20 | 36 |
+|---|---|---|---|---|---|---|---|---|
+| AUC validación | 0,758 | 0,763 | 0,764 | 0,766 | 0,764 | 0,765 | 0,763 | 0,762 |
+
+Las diferencias a partir de 8 variables son de milésimas. Se seleccionan 11 para poder comparar con el Random Forest. Los resultados de la búsqueda de parámetros con las variables reducidas son:
+
+| Hiperparámetro | Qué controla | Valores probados | Elegido |
+|---|---|---|---|
+| `n_estimators` | Número de árboles | De 100 a 1.000 | 400 |
+| `max_depth` | Profundidad máxima de cada árbol | De 1 a 8 | 8 |
+| `learning_rate` | Cuánto aporta cada árbol a la predicción final | De 0,005 a 0,3 | 0,005 |
+| `subsample` | Proporción de empleados que usa cada árbol | De 0,5 a 1 | 0,830 |
+| `min_child_weight` | Tamaño mínimo de cada hoja (similar a `min_samples_leaf`) | De 1 a 50 | 9 |
+| `scale_pos_weight` | Peso de las fugas frente a los que se quedan | 1 y 4,58 | 1 |
+| `colsample_bytree` | Proporción de variables que usa cada árbol | De 0,5 a 1 | 0,679 |
+
+`max_depth` queda en el límite superior y `learning_rate` en el inferior. No es necesario ampliar los rangos, porque los dos se compensan (árboles más profundos que aportan menos cada uno) y el AUC no cambia con la profundidad. La selección de variables con SHAP tiene el mismo matiz que en el Random Forest: el resultado del modelo reducido puede ser ligeramente optimista.
+
+Los resultados de cada modelo se presentan en la siguiente tabla:
+
+| Modelo | Variables | AUC train | AUC validación |
+|---|---|---|---|
+| Base | 36 | 1,000 | 0,714 |
+| Optimizado | 36 | 0,881 | 0,763 |
+| Optimizado reducido | 11 | 0,884 | 0,767 |
+
+El modelo base memoriza el conjunto de entrenamiento (1,00 en train) y queda por debajo del Random Forest base (0,714 frente a 0,740). La optimización mejora el AUC de validación en 5 puntos, aunque se mantiene una distancia de unos 12 puntos con el de entrenamiento. Los dos modelos optimizados son equivalentes, por lo que se elige el reducido por usar 11 variables en lugar de 36.
 
 **Modelos entrenados**
 
@@ -418,6 +472,29 @@ Como hemos indicado, el modelo elegido es el que obtiene los mismos resultados c
 
 Por ejemplo, `burnout_score` mueve de media 7,6 puntos la probabilidad de fuga de un empleado. Siete de las ocho variables con más peso en la regresión logística aparecen también aquí, todas con el mismo efecto; solo queda fuera `num_prior_companies`. Que dos modelos tan distintos coincidan en las variables relevantes da solidez a la interpretación. El Random Forest añade `work_life_balance_score`, `monthly_income` y las dos variables de evaluación del rendimiento (`performance_rating` y `last_review_score`).
 
+***XGBoost optimizado reducido***
+
+El modelo reducido obtiene resultados equivalentes a los del modelo con todas las variables. En caso de elegir este modelo, la puesta en producción tiene menor coste al usar menos datos, y también resulta más sencillo para el usuario final.
+
+La importancia se calcula igual que en el Random Forest, pero en XGBoost los valores SHAP no están en probabilidad, sino en *log-odds*, la escala interna del modelo. Por eso los valores no se comparan con los del Random Forest; solo se compara el orden de las variables.
+
+| Variable | Importancia SHAP (log-odds) | Efecto sobre la fuga |
+|---|---|---|
+| `burnout_score` | 0,359 | Aumenta |
+| `engagement_score` | 0,232 | Reduce |
+| `manager_support_score` | 0,161 | Reduce |
+| `overtime_hours_per_week` | 0,130 | Aumenta |
+| `years_since_promotion` | 0,114 | Aumenta |
+| `salary_hike_pct` | 0,096 | Reduce |
+| `perceived_ai_job_risk` | 0,090 | Aumenta |
+| `monthly_income` | 0,078 | Reduce |
+| `work_life_balance_score` | 0,068 | Reduce |
+| `last_review_score` | 0,049 | Reduce |
+| `years_at_company` | 0,048 | Reduce |
+
+En comparación con el Random Forest, solo cambia una de las 11 variables: entra `years_at_company` y sale `performance_rating`. Las otras 10 se mantienen con el mismo efecto, y las cuatro primeras ocupan la misma posición, aunque hay algún cambio de orden en el resto. En `monthly_income` y `years_at_company` la relación entre el valor de la variable y su efecto es más débil que en el resto: en general reducen el riesgo, pero no en todos los empleados.
+
+Que tres modelos tan distintos coincidan en casi todas las variables relevantes, y siempre con el mismo efecto, da solidez a la interpretación.
 
 #### 4.4 Evaluar el modelo
 
@@ -467,6 +544,28 @@ Con este umbral se detecta a 502 de los 627 empleados que se van, igual que con 
 
 En cuanto a la interpretación, el riesgo de fuga se asocia de nuevo sobre todo al desgaste, al bajo compromiso y a la falta de apoyo del responsable. Como en la regresión logística, se trata de una asociación y no de una causa.
 
+***XGBoost optimizado reducido***
+
+Los resultados frente a los criterios definidos en el apartado 1.3 son:
+
+| Criterio | Objetivo | Resultado | ¿Se cumple? |
+|---|---|---|---|
+| AUC-ROC | ≥ 0,80 | 0,766 | No |
+| Recall | ≥ 80% | 80% | Sí, con umbral 0,15 |
+| Precisión | Superar con claridad el 18% | 30% | Sí, aunque con muchas falsas alarmas |
+| AUC-PR | Superar el modelo base (0,179) | 0,405 | Sí |
+
+Finalmente, XGBoost tampoco logra alcanzar el objetivo de 0,80 en AUC-ROC. También presenta cierto sobreajuste: el AUC de entrenamiento (0,884) supera en unos 12 puntos al de validación (0,767), algo menos que el Random Forest, pero muy por encima de la regresión logística. Igualmente, el resultado es estable entre particiones (±0,026).
+
+![Curva ROC de los tres modelos](../reports/figures/roc_xgboost.png)
+
+Las tres curvas se encuentran prácticamente superpuestas, lo que deja claro que los modelos tienen la misma capacidad para ordenar a los empleados por riesgo.
+
+En esta ocasión el umbral vuelve a ser similar al de la regresión logística (0,15 frente a 0,14). Esto se debe a que la optimización elige no dar más peso a las fugas (`scale_pos_weight` = 1), por lo que las probabilidades se mantienen en torno a la tasa real de fuga (18%), igual que en la regresión logística. En el Random Forest, en cambio, `class_weight='balanced'` las desplaza hacia arriba.
+
+Con este umbral se detecta a 502 de los 627 empleados que se van, igual que con los otros dos modelos, y aparecen señalados 1.154 empleados que se quedan, frente a 1.163 del Random Forest y 1.185 de la regresión logística. Entre los 100 empleados con mayor riesgo se va realmente el 61%, el mismo valor que en la regresión logística. De nuevo, las diferencias entran dentro de la variación normal entre particiones.
+
+En cuanto a la interpretación, el riesgo de fuga se vuelve a asociar sobre todo al desgaste, al bajo compromiso y a la falta de apoyo del responsable, las mismas variables que en los otros dos modelos. Se trata, de nuevo, de una asociación y no de una causa.
 
 **Comparación y ajuste**
 
@@ -474,13 +573,37 @@ En cuanto a la interpretación, el riesgo de fuga se asocia de nuevo sobre todo 
 |---|---|---|---|---|---|---|---|
 | Dummy | 0,500 | 0,500 | 0,499 | 0,179 | - | - | - |
 | Logística L1 | 0,775 | 0,768 | 0,767 | 0,426 | 0,14 | 80% | 30% |
-| RandomForest Opt Reducido | 0,9184 | 0,7651 | 0,7632 | 0,4098 | 0,40 | 80% | 30% |
+| Random Forest reducido | 0,918 | 0,765 | 0,763 | 0,410 | 0,40 | 80% | 30% |
+| XGBoost reducido | 0,884 | 0,767 | 0,766 | 0,405 | 0,15 | 80% | 30% |
 
 La regresión logística supera con claridad al modelo base, pero se queda por debajo del objetivo de AUC-ROC. Puede que un modelo lineal no capte toda la información o que las variables disponibles no den para más.
 
-El Random Forest obtiene un resultado prácticamente igual al de la regresión logística: la diferencia de AUC-ROC (0,765 frente a 0,768) es menor que la variación entre particiones (±0,03), por lo que se considera un empate, y tampoco alcanza el 0,80 de AUC-ROC. Que un modelo capaz de captar relaciones no lineales e interacciones no mejore a la regresión logística apunta a que la limitación está en los datos más que en el algoritmo. Se comprobará con XGBoost y LightGBM.
+El Random Forest obtiene un resultado prácticamente igual al de la regresión logística: la diferencia de AUC-ROC (0,765 frente a 0,768) es menor que la variación entre particiones (±0,03), por lo que se considera un empate, y tampoco alcanza el 0,80 de AUC-ROC. Que un modelo capaz de captar relaciones no lineales e interacciones no mejore a la regresión logística apunta a que la limitación está en los datos más que en el algoritmo.
 
-A igualdad de resultados, cada modelo tiene sus ventajas: la regresión logística apenas muestra sobreajuste y sus coeficientes se interpretan de forma directa, mientras que el Random Forest reducido necesita menos variables (11 frente a 16). La elección se hará cuando se hayan evaluado todos los algoritmos
+XGBoost lo confirma: con una forma de construir los árboles distinta a la del Random Forest, vuelve a quedarse en el mismo punto (0,767 frente a 0,768 de la regresión logística). Tres algoritmos muy distintos llegan al mismo techo, lo que refuerza la idea de que el límite está en la información que aportan las variables. Ajustar más los hiperparámetros no subiría ese techo; solo lo haría información nueva, como variables nuevas o mejor construidas.
+
+A igualdad de resultados, cada modelo tiene sus ventajas: la regresión logística apenas muestra sobreajuste, tiene el AUC-PR más alto y sus coeficientes se interpretan de forma directa, mientras que el Random Forest y el XGBoost reducidos necesitan menos variables (11 frente a 16). 
 
 ### 5. Evaluación
+
+#### 5.1 Evaluar los resultados
+
+***Evaluación en términos de negocio***
+
+Hasta haber puesto el modelo en producción y haber realizado pruebas, determinar si se cumplen los criterios defenidos previamente, se puede decir que no es posible. Se espera que si los cumpla ya que los resultados detectan una mayor cantidad de fugas que ese 18% inicial.
+
+***Modelos aprobados***
+
+En cuanto a los modelos aprobados, desde el punto de vista técnico, podemos decir que ninguno logra alcanzar la meta objetivo fijada, que era un AUC del 80%. No haber alcanzado esta cifra no implica que el modelo no cumpla con su objetivo. Tal como se ha mencionado en puntos anteriores, no es un fallo de modelo sino una limitación de los datos.
+
+Teniendo esta limitación presente, los 3 modelos presentan unos resultados similares con escasa diferencia. Debido a que no hay una diferencia sustancial entre ningún modelo, por sencillez e interpretabilidad, se lleva la `Regresión Logística L1` a producción.
+
+#### 5.2 Revisar el proceso
+
+***Revisión del proceso***
+
+
+
+#### 5.3 Determinar los próximos pasos
+
 ### 6. Despliegue

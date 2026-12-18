@@ -29,7 +29,9 @@ Fuga-Empleados/
 │   ├── 02_compresion_datos.ipynb        # Fase 2: comprensión de los datos
 │   ├── 03_preparacion_datos.ipynb       # Fase 3: preparación de los datos
 │   ├── 04_0_modelo_base.ipynb           # Fase 4: modelo base de referencia (Dummy)
-│   └── 04_01_regresion_logistica.ipynb  # Fase 4: regresión logística
+│   ├── 04_01_regresion_logistica.ipynb  # Fase 4: regresión logística
+│   ├── 04_02_random_forest.ipynb        # Fase 4: Random Forest
+│   └── 04_03_xgboost.ipynb              # Fase 4: XGBoost
 ├── reports/
 │   ├── figures/          # Gráficos para los informes
 │   └── resultados/       # Métricas y predicciones de cada modelo
@@ -45,9 +47,22 @@ Fuga-Empleados/
 | 1. Comprensión del negocio | Completada | [`docs/Metodologia.md`](docs/Metodologia.md) |
 | 2. Comprensión de los datos | Completada | [`notebooks/02_compresion_datos.ipynb`](notebooks/02_compresion_datos.ipynb) |
 | 3. Preparación de los datos | Completada | [`notebooks/03_preparacion_datos.ipynb`](notebooks/03_preparacion_datos.ipynb), `data/processed/` |
-| 4. Modelado | En curso | [`notebooks/04_0_modelo_base.ipynb`](notebooks/04_0_modelo_base.ipynb), [`notebooks/04_01_regresion_logistica.ipynb`](notebooks/04_01_regresion_logistica.ipynb), [`reports/resultados/`](reports/resultados/) |
+| 4. Modelado | En curso | [`notebooks/04_0_modelo_base.ipynb`](notebooks/04_0_modelo_base.ipynb), [`notebooks/04_01_regresion_logistica.ipynb`](notebooks/04_01_regresion_logistica.ipynb), [`notebooks/04_02_random_forest.ipynb`](notebooks/04_02_random_forest.ipynb), [`notebooks/04_03_xgboost.ipynb`](notebooks/04_03_xgboost.ipynb), [`reports/resultados/`](reports/resultados/) |
 | 5. Evaluación | Pendiente | `reports/` |
 | 6. Despliegue | Pendiente | `app/` y cuadro de mando en Power BI |
+
+## Resultados provisionales
+
+Resultados en validación cruzada sobre el conjunto de entrenamiento. El umbral de cada modelo se fija para detectar al menos el 80% de las fugas.
+
+| Modelo | Variables | AUC validación | AUC-PR | Precisión con Recall del 80% |
+|---|---|---|---|---|
+| Dummy (referencia) | - | 0,500 | 0,179 | - |
+| Regresión logística L1 | 16 | 0,768 | 0,426 | 30% |
+| Random Forest reducido | 11 | 0,765 | 0,410 | 30% |
+| XGBoost reducido | 11 | 0,767 | 0,405 | 30% |
+
+Los tres algoritmos empatan: las diferencias son menores que la variación entre particiones (±0,03), y ninguno alcanza el objetivo de AUC-ROC de 0,80. Que modelos tan distintos lleguen al mismo resultado apunta a que el límite está en la información que aportan los datos. Los tres coinciden en los factores de riesgo principales: el desgaste (`burnout_score`), el bajo compromiso (`engagement_score`) y la falta de apoyo del responsable (`manager_support_score`). La elección del modelo final y su evaluación en test se harán en la fase 5.
 
 ## Puesta en marcha
 
