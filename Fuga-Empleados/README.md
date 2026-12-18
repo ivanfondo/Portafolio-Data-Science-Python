@@ -24,14 +24,15 @@ Fuga-Empleados/
 │   └── processed/        # Conjuntos train/test tras la preparación
 ├── docs/
 │   └── Metodologia.md    # Desarrollo de la metodología CRISP-DM
-├── models/               # Modelos entrenados (pendiente)
+├── models/               # Modelo final entrenado (logistica_l1.joblib)
 ├── notebooks/
 │   ├── 02_compresion_datos.ipynb        # Fase 2: comprensión de los datos
 │   ├── 03_preparacion_datos.ipynb       # Fase 3: preparación de los datos
 │   ├── 04_0_modelo_base.ipynb           # Fase 4: modelo base de referencia (Dummy)
 │   ├── 04_01_regresion_logistica.ipynb  # Fase 4: regresión logística
 │   ├── 04_02_random_forest.ipynb        # Fase 4: Random Forest
-│   └── 04_03_xgboost.ipynb              # Fase 4: XGBoost
+│   ├── 04_03_xgboost.ipynb              # Fase 4: XGBoost
+│   └── 05_evaluacion.ipynb              # Fase 5: evaluación en test, escenarios y costes
 ├── reports/
 │   ├── figures/          # Gráficos para los informes
 │   └── resultados/       # Métricas y predicciones de cada modelo
@@ -47,11 +48,13 @@ Fuga-Empleados/
 | 1. Comprensión del negocio | Completada | [`docs/Metodologia.md`](docs/Metodologia.md) |
 | 2. Comprensión de los datos | Completada | [`notebooks/02_compresion_datos.ipynb`](notebooks/02_compresion_datos.ipynb) |
 | 3. Preparación de los datos | Completada | [`notebooks/03_preparacion_datos.ipynb`](notebooks/03_preparacion_datos.ipynb), `data/processed/` |
-| 4. Modelado | En curso | [`notebooks/04_0_modelo_base.ipynb`](notebooks/04_0_modelo_base.ipynb), [`notebooks/04_01_regresion_logistica.ipynb`](notebooks/04_01_regresion_logistica.ipynb), [`notebooks/04_02_random_forest.ipynb`](notebooks/04_02_random_forest.ipynb), [`notebooks/04_03_xgboost.ipynb`](notebooks/04_03_xgboost.ipynb), [`reports/resultados/`](reports/resultados/) |
-| 5. Evaluación | Pendiente | `reports/` |
+| 4. Modelado | Completada | [`notebooks/04_0_modelo_base.ipynb`](notebooks/04_0_modelo_base.ipynb), [`notebooks/04_01_regresion_logistica.ipynb`](notebooks/04_01_regresion_logistica.ipynb), [`notebooks/04_02_random_forest.ipynb`](notebooks/04_02_random_forest.ipynb), [`notebooks/04_03_xgboost.ipynb`](notebooks/04_03_xgboost.ipynb), [`reports/resultados/`](reports/resultados/) |
+| 5. Evaluación | Completada | [`notebooks/05_evaluacion.ipynb`](notebooks/05_evaluacion.ipynb), [`models/`](models/), [`reports/figures/`](reports/figures/) |
 | 6. Despliegue | Pendiente | `app/` y cuadro de mando en Power BI |
 
-## Resultados provisionales
+## Resultados
+
+### Comparación de modelos (validación cruzada)
 
 Resultados en validación cruzada sobre el conjunto de entrenamiento. El umbral de cada modelo se fija para detectar al menos el 80% de las fugas.
 
@@ -62,7 +65,24 @@ Resultados en validación cruzada sobre el conjunto de entrenamiento. El umbral 
 | Random Forest reducido | 11 | 0,765 | 0,410 | 30% |
 | XGBoost reducido | 11 | 0,767 | 0,405 | 30% |
 
-Los tres algoritmos empatan: las diferencias son menores que la variación entre particiones (±0,03), y ninguno alcanza el objetivo de AUC-ROC de 0,80. Que modelos tan distintos lleguen al mismo resultado apunta a que el límite está en la información que aportan los datos. Los tres coinciden en los factores de riesgo principales: el desgaste (`burnout_score`), el bajo compromiso (`engagement_score`) y la falta de apoyo del responsable (`manager_support_score`). La elección del modelo final y su evaluación en test se harán en la fase 5.
+Los tres algoritmos empatan: las diferencias son menores que la variación entre particiones (±0,03), y ninguno alcanza el objetivo de AUC-ROC de 0,80. Que modelos tan distintos lleguen al mismo resultado apunta a que el límite está en la información que aportan los datos. Los tres coinciden en los factores de riesgo principales: el desgaste (`burnout_score`), el bajo compromiso (`engagement_score`) y la falta de apoyo del responsable (`manager_support_score`).
+
+Ante el empate, se elige el modelo más sencillo e interpretable: la **regresión logística L1**.
+
+### Evaluación en test
+
+El modelo elegido se evalúa una sola vez sobre el conjunto test (1.500 empleados, 268 fugas), con el umbral de 0,14 fijado en validación.
+
+| Métrica | Validación (OOF) | Test |
+|---|---|---|
+| AUC-ROC | 0,766 | 0,807 |
+| AUC-PR | 0,426 | 0,483 |
+| Recall | 0,801 | 0,836 |
+| Precisión | 0,298 | 0,316 |
+
+El modelo generaliza: en test iguala o mejora los resultados de validación. Detecta 224 de las 268 fugas (84%), a cambio de señalar a 709 empleados. Con una eficacia supuesta de las medidas de retención del 30%, la rotación bajaría del 18% al 13,7%, por debajo del objetivo del 14%, y la intervención es rentable en todos los umbrales estudiados. El detalle de los escenarios y del coste-beneficio está en la [metodología](docs/Metodologia.md).
+
+La siguiente fase es el despliegue: un cuadro de mando en Power BI en el que RRHH podrá ajustar el umbral y los supuestos de costes.
 
 ## Puesta en marcha
 

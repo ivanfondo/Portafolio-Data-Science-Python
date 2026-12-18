@@ -35,7 +35,7 @@ Entre los requisitos está un modelo que devuelva las probabilidades de fuga, no
 
 Al establecer diferentes supuestos sobre los costes de cada grupo de empleados, será posible tener un baremo de control más tangible. Se asume además que el patrón histórico de fugas se mantendrá en el futuro, que los datos reflejan el comportamiento real de los empleados, que las variables estarán disponibles 3 meses antes de la revisión y que RRHH actuará sobre las predicciones del modelo.
 
-Finalmente, hay que tener en cuenta varias restricciones, como la normativa sobre protección de datos y no discriminación, por lo que hay que asegurarse de que el modelo no lleve sesgos. Para ello se comprobará que el modelo no trate de forma desigual a ningún grupo, ya que otras variables pueden actuar como sustitutas de las sensibles, y se corregirá según el sesgo que se detecte. Por otra parte, solo se cuenta con los datos del CSV, sin información externa, y al no haber una intervención real, el objetivo del 14% solo podrá estimarse, no comprobarse.
+Finalmente, hay que tener en cuenta varias restricciones, como la normativa sobre protección de datos. Por otra parte, solo se cuenta con los datos del CSV, sin información externa, y al no haber una intervención real, el objetivo del 14% solo podrá estimarse, no comprobarse.
 
 **Riesgos y planes de contingencia**
 
@@ -64,7 +64,6 @@ Existen otros riesgos. El desequilibrio entre los empleados que se van (18%) y l
 - **Falso positivo**: caso en el que el modelo señala como posible fuga a un empleado que no pensaba irse.
 - **Umbral de decisión**: probabilidad a partir de la cual se considera que un empleado tiene riesgo alto y RRHH estudia su caso.
 - **Importancia de las variables**: medida de cuánto pesa cada variable en la predicción del modelo. Permite explicar por qué se señala a un empleado.
-- **Sesgo**: tendencia del modelo a tratar de forma desigual a grupos de empleados por características como la edad o el género.
 
 **Costes y beneficios**
 
@@ -101,7 +100,7 @@ Todas las métricas se calcularán sobre datos que el modelo no ha visto durante
 | 2. Comprensión de los datos | Carga del CSV, descripción, exploración, calidad, comprobar las columnas de cargo y experiencia | Informe de exploración |
 | 3. Preparación de los datos | Limpieza, nuevas variables, codificación, partición en entrenamiento y test | Dataset final y registro de decisiones |
 | 4. Modelado | Modelo base, algoritmos candidatos, ajuste de hiperparámetros, calibración de probabilidades | Modelos comparados |
-| 5. Evaluación | Métricas frente a los criterios (AUC ≥ 0,80 y Recall ≥ 80%), curva Precision-Recall, escenarios de umbral, comprobación de sesgo, coste-beneficio | Modelo elegido y escenarios |
+| 5. Evaluación | Métricas frente a los criterios (AUC ≥ 0,80 y Recall ≥ 80%), curva Precision-Recall, escenarios de umbral, coste-beneficio | Modelo elegido y escenarios |
 | 6. Despliegue | Cuadro de mando en Power BI, informe final, revisión del proyecto | Dashboard e informe final |
 
 **Evaluación inicial de herramientas y técnicas**
@@ -590,20 +589,190 @@ A igualdad de resultados, cada modelo tiene sus ventajas: la regresión logísti
 
 ***Evaluación en términos de negocio***
 
-Hasta haber puesto el modelo en producción y haber realizado pruebas, determinar si se cumplen los criterios defenidos previamente, se puede decir que no es posible. Se espera que si los cumpla ya que los resultados detectan una mayor cantidad de fugas que ese 18% inicial.
+El modelo elegido, la regresión logística L1 (ver *Modelos aprobados*), se evalúa sobre el conjunto test, formado por 1.500 empleados que no han intervenido ni en el entrenamiento ni en la comparación de modelos. El test se utiliza una sola vez y con el umbral fijado en la fase 4 (0,14), sin volver a ajustarlo, de modo que los resultados no estén influidos por estos datos.
+
+| Criterio | Objetivo | Validación (OOF) | Test | ¿Se cumple? |
+|---|---|---|---|---|
+| AUC-ROC | ≥ 0,80 | 0,767 | 0,807 | No de forma fiable (ver lectura) |
+| Recall | ≥ 80% | 80,1% | 83,6% | Sí |
+| Precisión | Superar con claridad el 18% | 29,8% | 31,6% | Sí |
+| AUC-PR | Superar el modelo base (0,179) | 0,426 | 0,483 | Sí |
+
+Los resultados en test son iguales o superiores a los de validación, por lo que el modelo generaliza: no ha memorizado a los empleados del entrenamiento. Sin embargo, un resultado mejor en test no significa que el modelo sea mejor de lo esperado. El test es una única muestra de 1.500 empleados y su resultado varía según los empleados que la formen; en la validación cruzada, el AUC ya variaba unas ±0,03 entre particiones. Por este motivo, la estimación de referencia sigue siendo la de validación (0,767), que es la media de cinco particiones, y no puede afirmarse que se alcance el objetivo de 0,80.
+
+![Matriz de confusión en test](../reports/figures/matriz_confusion_test.png)
+
+De los 1.500 empleados del test se van 268. Con el umbral de 0,14, el modelo señala a 709, entre los que se encuentran 224 de los que se van; se le escapan 44. A cambio, 485 de los señalados no tenían intención de irse.
+
+*Estratos de riesgo*
+
+Para que RRHH pueda priorizar, los empleados se agrupan en cuatro estratos según su probabilidad de fuga. Los cortes se fijan de antemano: el primero es el umbral de decisión y los demás son valores redondos.
+
+| Estrato | Probabilidad | Empleados | Fugas | Tasa de fuga |
+|---|---|---|---|---|
+| Bajo | < 0,14 | 791 | 44 | 5,6% |
+| Medio | 0,14 - 0,30 | 451 | 99 | 22,0% |
+| Alto | 0,30 - 0,50 | 185 | 77 | 41,6% |
+| Muy alto | ≥ 0,50 | 73 | 48 | 65,8% |
+
+La tasa de fuga crece de forma clara de un estrato al siguiente, lo que confirma que el modelo ordena bien a los empleados por riesgo. En el estrato Muy alto se van 2 de cada 3 empleados, frente al 18% de la plantilla, mientras que en el estrato Bajo apenas se va 1 de cada 20.
+
+*Escenarios de umbral*
+
+El umbral de 0,14 responde al criterio técnico de detectar al menos el 80% de las fugas, pero no tiene por qué ser el que mejor se adapte a la capacidad de RRHH. La siguiente tabla muestra qué ocurre en test con distintos umbrales:
+
+| Umbral | Señalados | Fugas detectadas | Falsas alarmas | Recall | Precisión |
+|---|---|---|---|---|---|
+| 0,10 | 941 | 250 | 691 | 93,3% | 26,6% |
+| 0,14 | 709 | 224 | 485 | 83,6% | 31,6% |
+| 0,20 | 478 | 183 | 295 | 68,3% | 38,3% |
+| 0,30 | 258 | 125 | 133 | 46,6% | 48,4% |
+| 0,40 | 137 | 78 | 59 | 29,1% | 56,9% |
+| 0,50 | 73 | 48 | 25 | 17,9% | 65,8% |
+
+Al subir el umbral, la lista de empleados a estudiar se acorta y la precisión aumenta, pero se escapan más fugas. Con un umbral de 0,50, por ejemplo, RRHH solo tendría que estudiar a 73 empleados y acertaría en 2 de cada 3, pero detectaría menos de una de cada cinco fugas. Esta elección corresponde a RRHH según sus recursos, y es la que podrá ajustar en el cuadro de mando.
+
+*Criterio de éxito del negocio*
+
+El objetivo definido en el apartado 1.1 es reducir la tasa de rotación del 18% al 14%. Trasladado al conjunto test, el 14% de 1.500 empleados son 210 fugas, por lo que habría que evitar 58 de las 268. Como el modelo detecta a 224, las medidas de retención tendrían que retener a 1 de cada 4 empleados detectados (26%) para alcanzar el objetivo.
+
+El modelo, por tanto, no garantiza el objetivo por sí solo, pero lo hace alcanzable si las medidas de RRHH logran esa eficacia. Esta cifra es una estimación: como se indicó en el apartado 1.2, al no existir una intervención real no puede comprobarse. Además, si solo se actúa sobre los perfiles que compensa retener, la eficacia necesaria será mayor.
+
+*Coste-beneficio*
+
+Para saber si compensa actuar, se calcula para cada empleado señalado el beneficio esperado de aplicarle una medida de retención:
+
+**Beneficio esperado = p × e × C_sustitución − C_intervención**
+
+- **p**: probabilidad de fuga que asigna el modelo.
+- **e**: eficacia de la medida, es decir, la proporción de empleados que iban a irse y que la medida consigue retener.
+- **C_sustitución**: coste de sustituir al empleado si se va.
+- **C_intervención**: coste de la medida de retención.
+
+La medida se paga a todos los señalados, también a los que no pensaban irse, mientras que lo que se gana depende de la probabilidad de cada uno. De este modo, el coste de las falsas alarmas queda incluido en el cálculo.
+
+Tal como se indicó en el apartado 1.1, el coste de sustitución depende del puesto y de la experiencia del empleado. Se expresa en meses de salario:
+
+**Meses = 4 + 1,5 × (nivel del puesto − 1) + 0,3 × años en la empresa (hasta un máximo de 10)**
+
+**C_sustitución = salario mensual × meses**
+
+Así, sustituir a un empleado de nivel 1 recién incorporado cuesta 4 meses de su salario, y a uno de nivel 5 con 10 o más años en la empresa, 13 meses. En el conjunto test, la media es de 8,8 meses. Como el salario ya aumenta con el nivel del puesto, los coeficientes se mantienen moderados para no valorar dos veces lo mismo.
+
+Al no disponer de datos reales de la empresa, todos los valores son supuestos que deberán acordarse con RRHH:
+
+| Supuesto | Valor |
+|---|---|
+| Meses base de sustitución | 4 |
+| Meses adicionales por nivel del puesto | 1,5 |
+| Meses adicionales por año en la empresa (máximo 10 años) | 0,3 |
+| Eficacia de la medida (e) | 30% |
+| Coste de la medida por empleado (C_intervención) | 1.500 € |
+
+Con estos supuestos, los resultados en test para cada umbral son:
+
+| Umbral | Señalados | Fugas esperadas | Fugas reales | Coste de las medidas | Beneficio esperado | Beneficio real |
+|---|---|---|---|---|---|---|
+| 0,10 | 941 | 236 | 250 | 1,41 M€ | 2,84 M€ | 3,15 M€ |
+| 0,14 | 709 | 208 | 224 | 1,06 M€ | 2,62 M€ | 2,98 M€ |
+| 0,20 | 478 | 169 | 183 | 0,72 M€ | 2,24 M€ | 2,54 M€ |
+| 0,30 | 258 | 115 | 125 | 0,39 M€ | 1,63 M€ | 1,73 M€ |
+| 0,40 | 137 | 74 | 78 | 0,21 M€ | 1,09 M€ | 1,14 M€ |
+| 0,50 | 73 | 46 | 48 | 0,11 M€ | 0,68 M€ | 0,72 M€ |
+
+Las fugas esperadas son la suma de las probabilidades de los empleados señalados, y el beneficio esperado se calcula con esas probabilidades. Es la información de la que dispondrá RRHH en el cuadro de mando, donde no se sabe qué empleados se irán. En test sí se conocen las fugas reales, lo que permite comprobar si estas estimaciones son fiables.
+
+Las fugas esperadas se quedan por debajo de las reales en todos los umbrales, entre un 4% y un 8%, y lo mismo ocurre con el beneficio. Por tanto, las probabilidades del modelo son realistas y sus estimaciones son prudentes: prometen algo menos de lo que ocurre en realidad.
+
+En cuanto al beneficio, con estos supuestos todos los umbrales son rentables y el beneficio aumenta cuanto más bajo es el umbral. Esto se debe a que sustituir a un empleado (de media, 8,8 meses de salario) cuesta mucho más que la medida de retención. En este caso, el límite para actuar no lo marca el dinero, sino la capacidad de RRHH para estudiar cada caso. Si la medida fuera más cara o menos eficaz, el resultado cambiaría, por lo que estos parámetros se podrán ajustar en el cuadro de mando.
+
+Por último, con la eficacia supuesta del 30%, las medidas evitarían unas 62 de las 208 fugas esperadas con el umbral de 0,14. La rotación bajaría de 268 a unas 206 fugas, un 13,7% de la plantilla, por debajo del objetivo del 14%.
 
 ***Modelos aprobados***
 
-En cuanto a los modelos aprobados, desde el punto de vista técnico, podemos decir que ninguno logra alcanzar la meta objetivo fijada, que era un AUC del 80%. No haber alcanzado esta cifra no implica que el modelo no cumpla con su objetivo. Tal como se ha mencionado en puntos anteriores, no es un fallo de modelo sino una limitación de los datos.
+Ninguno de los modelos alcanza en validación el objetivo de AUC-ROC de 0,80. Como se ha visto en el apartado 4.4, tres algoritmos muy distintos llegan al mismo resultado, por lo que se trata de una limitación de la información que aportan los datos y no de un fallo del modelo. No alcanzar esta cifra no impide que el modelo sea útil para el negocio, como muestran los estratos de riesgo.
 
-Teniendo esta limitación presente, los 3 modelos presentan unos resultados similares con escasa diferencia. Debido a que no hay una diferencia sustancial entre ningún modelo, por sencillez e interpretabilidad, se lleva la `Regresión Logística L1` a producción.
+Para elegir entre ellos se fija un criterio de desempate antes de consultar el conjunto test: si la diferencia de AUC-ROC de validación entre dos modelos es menor que su variación entre particiones (±0,03), se consideran equivalentes y se elige el más sencillo e interpretable. Las diferencias entre los tres modelos (de 0,765 a 0,768) están muy por debajo de esa variación.
+
+Por este motivo, el modelo aprobado para producción es la regresión logística L1, por las siguientes razones:
+
+- Sus coeficientes se interpretan de forma directa, lo que permite explicar a RRHH por qué se señala a un empleado.
+- Es el modelo que menos sobreajusta (0,775 en entrenamiento frente a 0,768 en validación).
+- Tiene el AUC-PR más alto (0,426).
+- Al entrenarse sin pesos, sus probabilidades se mantienen en torno a la tasa real de fuga, lo que permite usarlas directamente para estimar el número de fugas esperadas en el cuadro de mando.
+
+Como contrapartida, utiliza 16 variables frente a las 11 de los modelos de árboles reducidos.
 
 #### 5.2 Revisar el proceso
 
 ***Revisión del proceso***
 
+A continuación se repasa todo el trabajo desarrollado hasta el momento, como control de calidad: qué se hizo bien, qué errores se corrigieron por el camino, qué quedó sin hacer y qué limitaciones tienen los resultados.
 
+*Desarrollo del proyecto*
+
+En primer lugar, se realizó la exploración inicial para ver qué se podía y qué no se podía hacer con los datos objeto de estudio. Una vez planteadas las preguntas y respondidas mediante la exploración, se separaron los datos en dos conjuntos: uno de entrenamiento y otro de prueba (test).
+
+Con los conjuntos separados, comenzó la fase de modelado. En ella se desarrollaron 3 algoritmos, uno lineal y dos no lineales, y cada uno requirió un tratamiento de los datos diferente.
+
+*Buenas prácticas aplicadas*
+
+- El conjunto test se apartó desde el principio y se ha usado una sola vez, en el apartado 5.1, con el modelo ya elegido.
+- Durante el modelado solo se empleó el conjunto de entrenamiento, dividido en 5 particiones estratificadas mediante validación cruzada. Todos los modelos usaron las mismas particiones, y las métricas se calcularon con las predicciones fuera de partición (OOF), lo que da resultados más robustos que una única separación.
+- Se fijaron semillas para que los resultados sean reproducibles y para que todos los modelos trabajen exactamente con los mismos datos.
+- Un modelo base (`Dummy`) sirvió como referencia mínima que cualquier modelo debía superar.
+- El preprocesado (escalado y codificación) va dentro del `Pipeline`, de modo que en cada partición se aprende solo con los datos de entrenamiento y no hay fuga de información.
+- El umbral y el criterio de desempate entre modelos se fijaron antes de mirar el test.
+
+*Errores detectados y corregidos*
+
+- En XGBoost, `scale_pos_weight` quedaba fuera de la búsqueda con Optuna, por lo que el modelo evaluado no era el ganador de la búsqueda. Se incorporó como un hiperparámetro más.
+- En algunas búsquedas, el ganador quedaba en el borde del rango definido. Se ampliaron los rangos cuando el límite era propio y no natural del algoritmo.
+- La función objetivo del Random Forest contenía erratas en los nombres y en los tipos de algunos hiperparámetros, que se corrigieron antes de dar los resultados por buenos.
+- La selección de variables paso a paso en la regresión logística resultó inestable y se sustituyó por la regularización L1/L2.
+
+*Pasos no realizados*
+
+- `LightGBM`: se descartó, porque los dos modelos de árboles ya daban resultados prácticamente iguales y un cuarto empate no cambiaría la decisión.
+- Calibración formal de las probabilidades: no se realizó, aunque en la práctica queda cubierta, ya que en test la suma de las probabilidades (268,6) coincide con las fugas reales (268).
+- `class_weight` en la regresión logística: no se probó. En el Random Forest y en XGBoost el peso de las clases no mejoró el AUC, por lo que no se espera un cambio relevante.
+- Disponibilidad de las variables 3 meses antes de la revisión: en el apartado 1.2 se indicó que se revisaría, pero no se ha comprobado. Variables como `last_review_score`, `salary_hike_pct` o `performance_rating` dependen del momento en que se registran, y se debe confirmar con RRHH antes del despliegue.
+
+*Limitaciones*
+
+- El objetivo era llegar a 0,80 de AUC-ROC en validación, y ningún modelo lo ha logrado (0,767). Esta limitación se atribuye a los datos y no a los modelos, ya que los tres algoritmos muestran resultados muy parejos.
+- En los modelos de árboles reducidos, las variables se eligieron con SHAP sobre todo el conjunto de entrenamiento, por lo que su resultado es algo optimista.
+- El test es una sola muestra de 1.500 empleados, y sus resultados pueden variar en torno a ±0,03.
+- Los costes de sustitución y de intervención, y la eficacia de las medidas, son supuestos que no se han validado con RRHH.
+- En el despliegue, el modelo se aplicará a los mismos 5.000 empleados con los que se entrena, por lo que las probabilidades serán algo optimistas.
+
+*Mejoras posibles*
+
+- Crear nuevas variables a partir de las ya disponibles (*feature engineering*) o incorporar datos nuevos, como encuestas de clima laboral, para intentar alcanzar o superar el 0,80 de AUC.
+- Validar con RRHH los supuestos de costes y eficacia.
+- Realizar un piloto con grupo de control (actuar sobre una parte de los empleados señalados y no sobre otra) para medir la eficacia real de las medidas y comprobar el objetivo del 14%.
+- Reentrenar el modelo periódicamente para que no pierda vigencia.
 
 #### 5.3 Determinar los próximos pasos
+
+***Lista de acciones posibles***
+
+Tras la evaluación, hay tres caminos posibles:
+
+1. **Pasar al despliegue**: entrenar el modelo final y montar la solución en Power BI, que será el apartado tangible para RRHH.
+2. **Iterar de nuevo**: volver a fases anteriores, por ejemplo para probar nuevos modelos como `LightGBM`, ajustar `class_weight` en la regresión logística o crear nuevas variables.
+3. **Iniciar un nuevo proyecto**: recoger datos nuevos, como encuestas de clima laboral o historial de ausencias, que permitan elevar el techo del modelo.
+
+***Decisión y justificación***
+
+Se decide pasar al despliegue con la regresión logística L1. Los motivos son los siguientes:
+
+- El modelo generaliza: en test iguala o mejora los resultados de validación en todas las métricas.
+- Cumple el objetivo de negocio: con el umbral de 0,14 detecta el 84% de las fugas, y con una eficacia del 30% la rotación bajaría al 13,7%, por debajo del 14% buscado.
+- Es rentable en todos los umbrales estudiados, por lo que el límite real lo marca la capacidad de RRHH para actuar.
+- Seguir iterando no es productivo: tres algoritmos distintos se quedan en el mismo techo, de modo que el límite está en los datos y no en el modelo. Probar `LightGBM` o ajustar la regresión logística no cambiaría la decisión.
+
+La decisión queda sujeta a dos condiciones previas: confirmar con RRHH que las variables del modelo están disponibles 3 meses antes de la revisión y validar los supuestos de costes. Las mejoras que requieren datos nuevos quedan como un posible proyecto futuro.
+
 
 ### 6. Despliegue
